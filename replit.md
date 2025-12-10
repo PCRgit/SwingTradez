@@ -110,6 +110,20 @@ A professional web-based swing trading analysis platform that scans stocks in re
 - Dark mode preferred for trading
 
 ## Recent Changes
+- December 10, 2025: Yahoo Finance Live Data Integration (No Caching)
+  - Switched to Yahoo Finance as primary data source (v8/chart endpoint)
+  - All data is live with no caching (staleTime: 0)
+  - Market status detection: open/closed/pre-market/after-hours based on ET timezone
+  - After-market movers section with data transparency:
+    - `hasExtendedData: boolean` flag indicates if real post-market data is available
+    - `extendedDataCount: number` shows how many stocks have extended data
+    - Falls back to regular session data when extended data unavailable with clear labeling
+  - Tomorrow's Watchlist with strategy labels:
+    - "Gap & Go" / "Gap Fade" for real extended-hours data
+    - "Momentum Continuation" / "Swing Trade" for regular session fallbacks
+  - Auto-refresh every 10-60 seconds (configurable in dashboard header)
+  - Accurate labeling: "(no extended data available)" when using closing prices
+
 - December 10, 2025: Dashboard & Polygon.io Integration
   - Added Dashboard as home page (19 tabs total)
   - Dashboard shows trade recommendations with entry/stop/target/R:R
