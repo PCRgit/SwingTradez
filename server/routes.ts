@@ -283,12 +283,12 @@ export async function registerRoutes(
   });
 
   app.post("/api/scan/eod", (_req: Request, res: Response) => {
-    const allStocks = [...new Set([
+    const allStocks = Array.from(new Set([
       ...STOCK_LISTS.intraday,
       ...STOCK_LISTS.swing,
       ...STOCK_LISTS.momentum,
       ...STOCK_LISTS.reversal
-    ])];
+    ]));
     
     const numResults = Math.floor(Math.random() * 20) + 10;
     const selectedStocks = allStocks
@@ -316,10 +316,10 @@ export async function registerRoutes(
       return res.json({ results });
     }
 
-    const allStocks = [...new Set([
+    const allStocks = Array.from(new Set([
       ...STOCK_LISTS.swing.slice(0, 20),
       ...STOCK_LISTS.momentum.slice(0, 20)
-    ])];
+    ]));
     
     const results = allStocks.slice(0, 15).map((s) => {
       const strategy: StrategyType = Math.random() > 0.5 ? "swing" : "momentum";

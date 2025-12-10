@@ -1,24 +1,54 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { type Quote } from "@shared/schema";
+import { usePriceStream } from "@/hooks/use-price-stream";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Plus, X, TrendingUp, TrendingDown, RefreshCw } from "lucide-react";
+import { Plus, X, TrendingUp, TrendingDown, Wifi, WifiOff, RefreshCw } from "lucide-react";
 
+const STORAGE_KEY = "swing-trader-watchlist";
 const DEFAULT_WATCHLIST = ["AAPL", "MSFT", "GOOGL", "NVDA", "TSLA", "META", "AMZN", "AMD"];
 
+function loadWatchlist(): string[] {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {}
+  return DEFAULT_WATCHLIST;
+}
+
+function saveWatchlist(watchlist: string[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(watchlist));
+  } catch {}
+}
+
 export function PriceMonitor() {
-  const [watchlist, setWatchlist] = useState<string[]>(DEFAULT_WATCHLIST);
+  const [watchlist, setWatchlist] = useState<string[]>(loadWatchlist);
   const [newSymbol, setNewSymbol] = useState("");
 
-  const { data: quotes, isLoading, refetch } = useQuery<Quote[]>({
-    queryKey: ["/api/quotes", watchlist.join(",")],
-    refetchInterval: 5000,
+  const { quotes: streamQuotes, isConnected, getQuote } = usePriceStream({
+    symbols: watchlist,
+    enabled: true,
   });
+
+  const { data: httpQuotes, isLoading, refetch } = useQuery<Quote[]>({
+    queryKey: ["/api/quotes", watchlist.join(",")],
+    refetchInterval: isConnected ? 30000 : 5000,
+  });
+
+  useEffect(() => {
+    saveWatchlist(watchlist);
+  }, [watchlist]);
 
   const addSymbol = () => {
     const symbol = newSymbol.toUpperCase().trim();
@@ -32,6 +62,12 @@ export function PriceMonitor() {
     setWatchlist(watchlist.filter((s) => s !== symbol));
   };
 
+  const getDisplayQuote = (symbol: string): Quote | undefined => {
+    const streamQuote = getQuote(symbol);
+    if (streamQuote) return streamQuote;
+    return httpQuotes?.find((q) => q.symbol === symbol);
+  };
+
   return (
     <div className="p-4 md:p-6 lg:p-8">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
@@ -43,6 +79,25 @@ export function PriceMonitor() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Badge
+            variant="secondary"
+            className={cn(
+              "text-xs gap-1",
+              isConnected ? "bg-long/10 text-long" : "bg-muted text-muted-foreground"
+            )}
+          >
+            {isConnected ? (
+              <>
+                <Wifi className="w-3 h-3" />
+                Live
+              </>
+            ) : (
+              <>
+                <WifiOff className="w-3 h-3" />
+                Polling
+              </>
+            )}
+          </Badge>
           <Input
             placeholder="Add symbol..."
             value={newSymbol}
@@ -68,7 +123,7 @@ export function PriceMonitor() {
       <ScrollArea className="h-[calc(100vh-220px)]">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {watchlist.map((symbol) => {
-            const quote = quotes?.find((q) => q.symbol === symbol);
+            const quote = getDisplayQuote(symbol);
             const isPositive = (quote?.changePercent ?? 0) >= 0;
 
             return (
@@ -84,12 +139,12 @@ export function PriceMonitor() {
                   <CardTitle className="text-lg font-mono">{symbol}</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {isLoading || !quote ? (
+                  {isLoading && !quote ? (
                     <div className="space-y-2">
                       <div className="h-8 bg-muted/50 rounded animate-pulse" />
                       <div className="h-4 bg-muted/50 rounded w-2/3 animate-pulse" />
                     </div>
-                  ) : (
+                  ) : quote ? (
                     <div>
                       <div className="flex items-baseline gap-2">
                         <span className="text-2xl font-mono font-bold">
@@ -140,6 +195,8 @@ export function PriceMonitor() {
                         </div>
                       </div>
                     </div>
+                  ) : (
+                    <div className="text-sm text-muted-foreground">Loading...</div>
                   )}
                 </CardContent>
               </Card>
