@@ -1,28 +1,113 @@
-import { Switch, Route } from "wouter";
+import { useState, useEffect } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import NotFound from "@/pages/not-found";
+import { ThemeProvider } from "@/lib/theme";
+import { type TabType } from "@shared/schema";
 
-function Router() {
+import { Header } from "@/components/header";
+import { TabNavigation } from "@/components/tab-navigation";
+import { StrategyScanner } from "@/components/strategy-scanner";
+import { SettingsPanel } from "@/components/settings-panel";
+import { ResultsPanel } from "@/components/results-panel";
+import { ResearchPanel } from "@/components/research-panel";
+import { EODAnalysis } from "@/components/eod-analysis";
+import { PriceMonitor } from "@/components/price-monitor";
+import { OptionsPanel } from "@/components/options-panel";
+import { NewsPanel } from "@/components/news-panel";
+import { TradingViewChart } from "@/components/tradingview-chart";
+import { MultiTimeframePanel } from "@/components/multi-timeframe";
+import { WhaleDetector } from "@/components/whale-detector";
+import { SmartAlerts } from "@/components/smart-alerts";
+import { BacktestPanel } from "@/components/backtest-panel";
+import { CustomScanner } from "@/components/custom-scanner";
+
+function TradingPlatform() {
+  const [activeTab, setActiveTab] = useState<TabType>("swing");
+  const [isConnected, setIsConnected] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+
+  useEffect(() => {
+    const checkConnection = () => {
+      setIsConnected(navigator.onLine);
+    };
+    
+    window.addEventListener("online", checkConnection);
+    window.addEventListener("offline", checkConnection);
+    checkConnection();
+    
+    return () => {
+      window.removeEventListener("online", checkConnection);
+      window.removeEventListener("offline", checkConnection);
+    };
+  }, []);
+
+  const handleSettingsClick = () => {
+    setActiveTab("settings");
+  };
+
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case "intraday":
+        return <StrategyScanner strategy="intraday" />;
+      case "swing":
+        return <StrategyScanner strategy="swing" />;
+      case "momentum":
+        return <StrategyScanner strategy="momentum" />;
+      case "reversal":
+        return <StrategyScanner strategy="reversal" />;
+      case "settings":
+        return <SettingsPanel />;
+      case "results":
+        return <ResultsPanel />;
+      case "research":
+        return <ResearchPanel />;
+      case "eod":
+        return <EODAnalysis />;
+      case "monitor":
+        return <PriceMonitor />;
+      case "options":
+        return <OptionsPanel />;
+      case "news":
+        return <NewsPanel />;
+      case "tradingview":
+        return <TradingViewChart />;
+      case "mtf":
+        return <MultiTimeframePanel />;
+      case "whale":
+        return <WhaleDetector />;
+      case "alerts":
+        return <SmartAlerts />;
+      case "backtest":
+        return <BacktestPanel />;
+      case "custom":
+        return <CustomScanner />;
+      default:
+        return <StrategyScanner strategy="swing" />;
+    }
+  };
+
   return (
-    <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
-      <Route component={NotFound} />
-    </Switch>
+    <div className="min-h-screen bg-background flex flex-col">
+      <Header isConnected={isConnected} onSettingsClick={handleSettingsClick} />
+      <TabNavigation activeTab={activeTab} onTabChange={setActiveTab} />
+      <main className="flex-1 overflow-auto">
+        {renderTabContent()}
+      </main>
+    </div>
   );
 }
 
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <ThemeProvider>
+        <TooltipProvider>
+          <TradingPlatform />
+          <Toaster />
+        </TooltipProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

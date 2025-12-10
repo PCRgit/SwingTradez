@@ -1,16 +1,578 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
-import { storage } from "./storage";
+import { 
+  type ScanResult, 
+  type TechnicalIndicators, 
+  type Quote, 
+  type OptionsChain, 
+  type UnusualActivity,
+  type MultiTimeframe,
+  type NewsItem,
+  type BacktestResult,
+  type StrategyType
+} from "@shared/schema";
+
+const STOCK_LISTS = {
+  intraday: ["AAPL", "MSFT", "GOOGL", "NVDA", "TSLA", "META", "AMZN", "AMD", "NFLX", "CRM", 
+    "ORCL", "INTC", "QCOM", "AVGO", "ADBE", "PYPL", "SQ", "SHOP", "ZM", "SNAP",
+    "UBER", "LYFT", "DOCU", "ROKU", "TWLO", "NET", "DDOG", "MDB", "SNOW", "PLTR",
+    "COIN", "HOOD", "SOFI", "AFRM", "UPST", "PATH", "U", "RBLX", "TTWO", "EA",
+    "ATVI", "WBD", "DIS", "CMCSA", "NFLX", "PARA", "FOX", "VIAC", "DISH", "T",
+    "VZ", "TMUS", "LMT", "BA", "RTX", "NOC", "GD", "HII", "TXT", "LHX",
+    "CAT", "DE", "CNH", "AGCO", "PCAR", "CMI", "PACW", "WAL", "FRC", "SIVB",
+    "SCHW", "MS", "GS", "JPM", "BAC"],
+  swing: ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "BRK.B", "UNH", "JNJ",
+    "XOM", "V", "JPM", "PG", "MA", "HD", "CVX", "MRK", "ABBV", "LLY",
+    "PEP", "KO", "COST", "AVGO", "TMO", "MCD", "WMT", "ACN", "DHR", "ABT",
+    "CSCO", "NKE", "ADBE", "CRM", "TXN", "AMD", "NEE", "PM", "LIN", "ORCL",
+    "VZ", "INTC", "WFC", "DIS", "RTX", "HON", "LOW", "UNP", "IBM", "QCOM",
+    "SPGI", "AMGN", "BA", "CAT", "GE", "SBUX", "PLD", "DE", "MDLZ", "MMM",
+    "ADP", "GS", "GILD", "ISRG", "ADI", "BKNG", "TJX", "REGN", "SYK", "VRTX",
+    "LRCX", "CVS", "SCHW", "CME", "MU", "ZTS", "CI", "SNPS", "BDX", "NOW",
+    "EOG", "PANW", "ITW", "CDNS", "APD", "BSX", "CB", "PGR", "ICE", "KLAC",
+    "EQIX", "NOC", "CL", "HUM", "SHW", "WM", "DUK", "USB", "SO", "MO",
+    "FDX", "AON", "MCO", "NSC", "EMR", "GD", "PNC", "F", "GM", "TGT",
+    "ROP", "PSA", "TT", "CSX", "FCX", "MET", "AIG", "TRV", "AEP", "D",
+    "ORLY", "WELL", "HCA", "CCI", "NEM", "SRE", "PCAR", "ADSK", "AZO", "KMB",
+    "CTAS", "TEL", "AMP", "DXCM", "GIS", "MSI", "MSCI", "APH", "STZ", "MNST",
+    "PAYX", "IQV", "MCHP", "FTNT", "JCI", "KDP", "AFL", "EL", "A", "CTSH"],
+  momentum: ["NVDA", "AMD", "SMCI", "ARM", "AVGO", "MRVL", "QCOM", "MU", "AMAT", "LRCX",
+    "KLAC", "TSM", "ASML", "INTC", "TXN", "ADI", "ON", "SWKS", "MPWR", "NXPI",
+    "TSLA", "RIVN", "LCID", "NIO", "XPEV", "LI", "F", "GM", "STLA", "RACE",
+    "META", "GOOGL", "SNAP", "PINS", "TWTR", "MTCH", "BMBL", "RBLX", "U", "TTWO",
+    "COIN", "MARA", "RIOT", "HUT", "BTBT", "CLSK", "BITF", "IREN", "WULF", "CIFR",
+    "AI", "PLTR", "SNOW", "DDOG", "NET", "MDB", "CRWD", "ZS", "OKTA", "PANW",
+    "SHOP", "SE", "MELI", "BABA", "JD", "PDD", "BIDU", "BILI", "TME", "WB",
+    "SQ", "PYPL", "AFRM", "SOFI", "UPST", "LC", "TREE", "OPEN", "RDFN", "Z",
+    "ABNB", "BKNG", "MAR", "HLT", "H", "EXPE", "TRIP", "UBER", "LYFT", "DASH",
+    "TTD", "MGNI", "PUBM", "DSP", "APPS", "IAS", "RAMP", "SMWB", "VTEX", "FROG",
+    "CRSP", "EDIT", "NTLA", "BEAM", "VERV", "VRTX", "REGN", "MRNA", "BNTX", "NVAX"],
+  reversal: ["BA", "PFE", "PYPL", "DIS", "NFLX", "PARA", "WBD", "FOX", "DISH", "LUMN",
+    "VZ", "T", "TMUS", "S", "USM", "TDS", "SHEN", "GOGO", "LSCC", "SLAB",
+    "INTC", "MU", "WDC", "STX", "NXPI", "SWKS", "QRVO", "CREE", "WOLF", "ALGM",
+    "GM", "F", "STLA", "HMC", "TM", "RACE", "LCID", "RIVN", "NIO", "XPEV",
+    "CVS", "WBA", "RAD", "CI", "HUM", "UNH", "ANTM", "CNC", "MOH", "WCG",
+    "LVS", "WYNN", "MGM", "CZR", "PENN", "DKNG", "RSI", "GDEN", "BYD", "RRR",
+    "CCL", "RCL", "NCLH", "MAR", "HLT", "H", "IHG", "CHH", "WH", "STAY",
+    "AAL", "UAL", "DAL", "LUV", "ALK", "JBLU", "HA", "MESA", "SAVE", "ULCC",
+    "XOM", "CVX", "COP", "EOG", "PXD", "DVN", "OXY", "MRO", "APA", "FANG",
+    "GOLD", "NEM", "FNV", "WPM", "AEM", "KGC", "BTG", "AGI", "PAAS", "HL",
+    "FCX", "SCCO", "TECK", "BHP", "RIO", "VALE", "CLF", "NUE", "STLD", "X",
+    "MOS", "NTR", "CF", "ADM", "BG", "CTVA", "FMC", "SMG", "AGCO", "DE",
+    "KO", "PEP", "MDLZ", "KHC", "GIS", "K", "CPB", "CAG", "SJM", "MKC",
+    "TGT", "WMT", "COST", "DG", "DLTR"]
+};
+
+const cache = new Map<string, { data: any; timestamp: number }>();
+const CACHE_TTL = {
+  quote: 5000,
+  technicals: 60000,
+  options: 30000,
+  news: 300000,
+};
+
+function getCached<T>(key: string, ttl: number): T | null {
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.timestamp < ttl) {
+    return cached.data as T;
+  }
+  return null;
+}
+
+function setCache(key: string, data: any): void {
+  cache.set(key, { data, timestamp: Date.now() });
+}
+
+function generateId(): string {
+  return Math.random().toString(36).substr(2, 9);
+}
+
+function generatePrice(base: number = 100): number {
+  return base + (Math.random() - 0.5) * base * 0.1;
+}
+
+function generateTechnicalIndicators(symbol: string, price: number): TechnicalIndicators {
+  const rsi = 30 + Math.random() * 40;
+  const macdValue = (Math.random() - 0.5) * 4;
+  
+  return {
+    symbol,
+    rsi,
+    macd: {
+      value: macdValue,
+      signal: macdValue - (Math.random() - 0.5) * 0.5,
+      histogram: (Math.random() - 0.5) * 1,
+    },
+    stochastic: {
+      k: 20 + Math.random() * 60,
+      d: 20 + Math.random() * 60,
+    },
+    adx: 15 + Math.random() * 35,
+    ema9: price * (0.98 + Math.random() * 0.04),
+    ema20: price * (0.96 + Math.random() * 0.08),
+    ema50: price * (0.94 + Math.random() * 0.12),
+    ema200: price * (0.90 + Math.random() * 0.20),
+    vwap: price * (0.99 + Math.random() * 0.02),
+    bollingerBands: {
+      upper: price * 1.05,
+      middle: price,
+      lower: price * 0.95,
+    },
+    atr: price * 0.02,
+    obv: Math.floor(Math.random() * 100000000),
+  };
+}
+
+function generateQuote(symbol: string): Quote {
+  const prices: Record<string, number> = {
+    AAPL: 195, MSFT: 420, GOOGL: 175, AMZN: 185, NVDA: 495,
+    META: 510, TSLA: 240, AMD: 145, NFLX: 475, CRM: 285,
+    JPM: 195, V: 275, MA: 465, UNH: 525, JNJ: 155,
+    XOM: 105, CVX: 150, PG: 155, HD: 365, KO: 62,
+  };
+  
+  const basePrice = prices[symbol] || 50 + Math.random() * 450;
+  const price = basePrice * (0.99 + Math.random() * 0.02);
+  const change = (Math.random() - 0.5) * basePrice * 0.04;
+  
+  return {
+    symbol,
+    price,
+    change,
+    changePercent: (change / basePrice) * 100,
+    volume: Math.floor(Math.random() * 50000000) + 1000000,
+    high: price * 1.02,
+    low: price * 0.98,
+    open: price - change * 0.5,
+    previousClose: price - change,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+function generateScanResult(symbol: string, strategy: StrategyType): ScanResult {
+  const quote = generateQuote(symbol);
+  const direction: "LONG" | "SHORT" = Math.random() > 0.4 ? "LONG" : "SHORT";
+  const strengthRoll = Math.random();
+  const strength: "STRONG" | "MODERATE" | "WEAK" = 
+    strengthRoll > 0.6 ? "STRONG" : strengthRoll > 0.3 ? "MODERATE" : "WEAK";
+  
+  const riskPercent = 0.02 + Math.random() * 0.03;
+  const rewardPercent = riskPercent * (1.5 + Math.random() * 2);
+  
+  const entry = direction === "LONG" 
+    ? quote.price * (1 + Math.random() * 0.005)
+    : quote.price * (1 - Math.random() * 0.005);
+  
+  const stop = direction === "LONG"
+    ? entry * (1 - riskPercent)
+    : entry * (1 + riskPercent);
+  
+  const target = direction === "LONG"
+    ? entry * (1 + rewardPercent)
+    : entry * (1 - rewardPercent);
+
+  const patterns = {
+    intraday: [
+      "Gap and Go",
+      "VWAP Reclaim",
+      "Opening Range Breakout",
+      "Red to Green Move",
+      "High Volume Breakout",
+      "Morning Star Pattern",
+      "Doji Reversal"
+    ],
+    swing: [
+      "Bull Flag",
+      "Ascending Triangle",
+      "Cup and Handle",
+      "Double Bottom",
+      "Breakout Above Resistance",
+      "Golden Cross",
+      "MACD Crossover"
+    ],
+    momentum: [
+      "Strong Trend Continuation",
+      "EMA Stack Alignment",
+      "ADX Surge",
+      "Relative Strength Leader",
+      "Volume Climax",
+      "Momentum Thrust",
+      "Power Trend"
+    ],
+    reversal: [
+      "Oversold Bounce",
+      "RSI Divergence",
+      "Support Test",
+      "Hammer Candle",
+      "Mean Reversion",
+      "Capitulation Volume",
+      "Three White Soldiers"
+    ]
+  };
+
+  const reasonings = {
+    intraday: [
+      "Strong pre-market volume with gap above resistance. RSI showing momentum, above VWAP with increasing buy pressure.",
+      "Clean gap above previous day high, holding above VWAP. Volume 2.5x average suggests institutional interest.",
+      "Opening range breakout with strong volume confirmation. EMA 9 above EMA 20, momentum building."
+    ],
+    swing: [
+      "Consolidating above 50-day EMA with decreasing volume. Expecting breakout with RSI 55 and positive MACD.",
+      "Bull flag formation after 15% move. Volume contraction indicates healthy consolidation before next leg up.",
+      "Breaking out of ascending triangle with volume. All EMAs aligned bullishly, ADX at 32 showing strong trend."
+    ],
+    momentum: [
+      "Strong sector rotation into tech. ADX at 45, price above all major EMAs, volume 3x average.",
+      "Leading relative strength in its sector. Price action tight, coiled for move higher. Strong accumulation.",
+      "Momentum thrust confirmed with RSI above 70 but not overbought. EMA stack perfectly aligned."
+    ],
+    reversal: [
+      "RSI at 25 with bullish divergence. Testing major support with hammer candle formation.",
+      "Oversold with positive news catalyst. Volume surge at support suggests institutional buying.",
+      "Three consecutive higher lows at support. MACD histogram turning positive, potential reversal."
+    ]
+  };
+
+  const pattern = patterns[strategy][Math.floor(Math.random() * patterns[strategy].length)];
+  const reasoning = reasonings[strategy][Math.floor(Math.random() * reasonings[strategy].length)];
+
+  return {
+    id: generateId(),
+    symbol,
+    direction,
+    strength,
+    currentPrice: quote.price,
+    entry,
+    stop,
+    target,
+    riskReward: Math.abs(target - entry) / Math.abs(entry - stop),
+    pattern,
+    reasoning,
+    whatToLookFor: `Watch for ${direction === "LONG" ? "break above" : "break below"} ${entry.toFixed(2)} with volume confirmation.`,
+    volume: quote.volume,
+    volumeRatio: 1 + Math.random() * 3,
+    timestamp: new Date().toISOString(),
+  };
+}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  
+  app.post("/api/scan/:strategy", (req: Request, res: Response) => {
+    const strategy = req.params.strategy as StrategyType;
+    
+    if (!STOCK_LISTS[strategy]) {
+      return res.status(400).json({ error: "Invalid strategy" });
+    }
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+    const stocks = STOCK_LISTS[strategy];
+    const numResults = Math.floor(Math.random() * 15) + 5;
+    const selectedStocks = stocks
+      .sort(() => Math.random() - 0.5)
+      .slice(0, numResults);
+
+    const results = selectedStocks.map((symbol) => generateScanResult(symbol, strategy));
+    
+    res.json({ 
+      results: results.sort((a, b) => b.riskReward - a.riskReward),
+      scannedCount: stocks.length,
+      timestamp: new Date().toISOString()
+    });
+  });
+
+  app.post("/api/scan/eod", (_req: Request, res: Response) => {
+    const allStocks = [...new Set([
+      ...STOCK_LISTS.intraday,
+      ...STOCK_LISTS.swing,
+      ...STOCK_LISTS.momentum,
+      ...STOCK_LISTS.reversal
+    ])];
+    
+    const numResults = Math.floor(Math.random() * 20) + 10;
+    const selectedStocks = allStocks
+      .sort(() => Math.random() - 0.5)
+      .slice(0, numResults);
+
+    const strategies: StrategyType[] = ["swing", "momentum", "reversal"];
+    const results = selectedStocks.map((symbol) => {
+      const strategy = strategies[Math.floor(Math.random() * strategies.length)];
+      return generateScanResult(symbol, strategy);
+    });
+
+    res.json({ 
+      results: results.sort((a, b) => b.riskReward - a.riskReward),
+      timestamp: new Date().toISOString()
+    });
+  });
+
+  app.post("/api/scan/general", (req: Request, res: Response) => {
+    const { symbol } = req.body;
+    
+    if (symbol) {
+      const strategies: StrategyType[] = ["intraday", "swing", "momentum", "reversal"];
+      const results = strategies.map((s) => generateScanResult(symbol, s));
+      return res.json({ results });
+    }
+
+    const allStocks = [...new Set([
+      ...STOCK_LISTS.swing.slice(0, 20),
+      ...STOCK_LISTS.momentum.slice(0, 20)
+    ])];
+    
+    const results = allStocks.slice(0, 15).map((s) => {
+      const strategy: StrategyType = Math.random() > 0.5 ? "swing" : "momentum";
+      return generateScanResult(s, strategy);
+    });
+
+    res.json({ results });
+  });
+
+  app.get("/api/quote/:symbol", (req: Request, res: Response) => {
+    const { symbol } = req.params;
+    const cacheKey = `quote:${symbol}`;
+    
+    let quote = getCached<Quote>(cacheKey, CACHE_TTL.quote);
+    if (!quote) {
+      quote = generateQuote(symbol.toUpperCase());
+      setCache(cacheKey, quote);
+    }
+    
+    res.json(quote);
+  });
+
+  app.get("/api/quotes", (req: Request, res: Response) => {
+    const symbols = (req.query.symbols as string || "").split(",").filter(Boolean);
+    
+    if (symbols.length === 0) {
+      return res.json([]);
+    }
+
+    const quotes = symbols.map((symbol) => {
+      const cacheKey = `quote:${symbol}`;
+      let quote = getCached<Quote>(cacheKey, CACHE_TTL.quote);
+      if (!quote) {
+        quote = generateQuote(symbol.toUpperCase());
+        setCache(cacheKey, quote);
+      }
+      return quote;
+    });
+
+    res.json(quotes);
+  });
+
+  app.get("/api/technicals/:symbol", (req: Request, res: Response) => {
+    const { symbol } = req.params;
+    const cacheKey = `technicals:${symbol}`;
+    
+    let technicals = getCached<TechnicalIndicators>(cacheKey, CACHE_TTL.technicals);
+    if (!technicals) {
+      const quote = generateQuote(symbol.toUpperCase());
+      technicals = generateTechnicalIndicators(symbol.toUpperCase(), quote.price);
+      setCache(cacheKey, technicals);
+    }
+    
+    res.json(technicals);
+  });
+
+  app.get("/api/options/chain/:symbol", (req: Request, res: Response) => {
+    const { symbol } = req.params;
+    const quote = generateQuote(symbol.toUpperCase());
+    
+    const expirations = [
+      new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+      new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+      new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+      new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+    ];
+
+    const strikes = Array.from({ length: 20 }, (_, i) => 
+      Math.round(quote.price * (0.9 + i * 0.01))
+    );
+
+    const generateContract = (strike: number, type: "call" | "put") => {
+      const itm = type === "call" ? quote.price > strike : quote.price < strike;
+      const distance = Math.abs(quote.price - strike) / quote.price;
+      const iv = 0.2 + Math.random() * 0.3;
+      const delta = type === "call" 
+        ? Math.max(0.05, Math.min(0.95, 0.5 + (quote.price - strike) / quote.price * 2))
+        : -Math.max(0.05, Math.min(0.95, 0.5 - (quote.price - strike) / quote.price * 2));
+      
+      return {
+        symbol: `${symbol}${expirations[0].replace(/-/g, "")}${type === "call" ? "C" : "P"}${strike}`,
+        underlying: symbol.toUpperCase(),
+        strike,
+        expiration: expirations[0],
+        type,
+        bid: Math.max(0.01, (itm ? Math.abs(quote.price - strike) : 0) + Math.random() * 5),
+        ask: Math.max(0.02, (itm ? Math.abs(quote.price - strike) : 0) + Math.random() * 5 + 0.05),
+        last: Math.max(0.01, (itm ? Math.abs(quote.price - strike) : 0) + Math.random() * 5),
+        volume: Math.floor(Math.random() * 5000),
+        openInterest: Math.floor(Math.random() * 20000),
+        impliedVolatility: iv,
+        delta,
+        gamma: 0.01 + Math.random() * 0.05,
+        theta: -(0.01 + Math.random() * 0.1),
+        vega: 0.05 + Math.random() * 0.2,
+      };
+    };
+
+    const chain: OptionsChain = {
+      underlying: symbol.toUpperCase(),
+      underlyingPrice: quote.price,
+      expirations,
+      calls: strikes.map((s) => generateContract(s, "call")),
+      puts: strikes.map((s) => generateContract(s, "put")),
+    };
+
+    res.json(chain);
+  });
+
+  app.get("/api/options/unusual/:symbol", (req: Request, res: Response) => {
+    const { symbol } = req.params;
+    const quote = generateQuote(symbol.toUpperCase());
+    
+    const numActivities = Math.floor(Math.random() * 8) + 2;
+    const activities: UnusualActivity[] = Array.from({ length: numActivities }, () => {
+      const type = Math.random() > 0.5 ? "call" : "put";
+      const strike = Math.round(quote.price * (0.9 + Math.random() * 0.2));
+      const volume = Math.floor(Math.random() * 10000) + 500;
+      const oi = Math.floor(Math.random() * 5000) + 100;
+      
+      return {
+        symbol: `${symbol}${type === "call" ? "C" : "P"}${strike}`,
+        underlying: symbol.toUpperCase(),
+        type,
+        strike,
+        expiration: new Date(Date.now() + Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+        volume,
+        openInterest: oi,
+        volumeOIRatio: volume / oi,
+        premium: volume * (2 + Math.random() * 10) * 100,
+        sentiment: type === "call" 
+          ? (Math.random() > 0.3 ? "bullish" : "neutral")
+          : (Math.random() > 0.3 ? "bearish" : "neutral"),
+        timestamp: new Date(Date.now() - Math.random() * 3600000).toISOString(),
+      };
+    });
+
+    res.json(activities.sort((a, b) => b.volumeOIRatio - a.volumeOIRatio));
+  });
+
+  app.get("/api/mtf/:symbol", (req: Request, res: Response) => {
+    const { symbol } = req.params;
+    const quote = generateQuote(symbol.toUpperCase());
+    
+    const timeframes = {
+      m5: generateTechnicalIndicators(symbol, quote.price * (0.999 + Math.random() * 0.002)),
+      m15: generateTechnicalIndicators(symbol, quote.price * (0.998 + Math.random() * 0.004)),
+      h1: generateTechnicalIndicators(symbol, quote.price * (0.995 + Math.random() * 0.01)),
+      h4: generateTechnicalIndicators(symbol, quote.price * (0.99 + Math.random() * 0.02)),
+      d1: generateTechnicalIndicators(symbol, quote.price * (0.98 + Math.random() * 0.04)),
+    };
+
+    const bullishCount = Object.values(timeframes).filter(
+      (tf) => tf.rsi > 50 && tf.macd.histogram > 0
+    ).length;
+
+    const alignment = bullishCount >= 4 ? "bullish" : bullishCount <= 1 ? "bearish" : "mixed";
+    const score = Math.round((bullishCount / 5) * 100);
+
+    const mtf: MultiTimeframe = {
+      symbol: symbol.toUpperCase(),
+      timeframes,
+      alignment,
+      score,
+    };
+
+    res.json(mtf);
+  });
+
+  app.get("/api/news/:symbol", (req: Request, res: Response) => {
+    const { symbol } = req.params;
+    
+    const headlines = [
+      `${symbol} Reports Strong Q3 Earnings, Beats Analyst Expectations`,
+      `Analysts Upgrade ${symbol} Price Target Following Product Launch`,
+      `${symbol} Announces Strategic Partnership with Major Tech Company`,
+      `Market Watch: ${symbol} Shows Unusual Options Activity`,
+      `${symbol} CEO Discusses Future Growth Strategy in Interview`,
+      `Institutional Investors Increase Holdings in ${symbol}`,
+      `${symbol} Sector Faces Regulatory Scrutiny`,
+      `New Competition Threatens ${symbol} Market Share`,
+      `${symbol} Expands International Operations`,
+      `Technical Analysis: ${symbol} Breaks Key Resistance Level`,
+    ];
+
+    const sources = ["Bloomberg", "Reuters", "CNBC", "MarketWatch", "Seeking Alpha", "Yahoo Finance"];
+    const numNews = Math.floor(Math.random() * 6) + 3;
+
+    const news: NewsItem[] = Array.from({ length: numNews }, (_, i) => ({
+      id: generateId(),
+      title: headlines[Math.floor(Math.random() * headlines.length)],
+      summary: `Detailed analysis and market implications for ${symbol} investors. This development could significantly impact near-term price action and trading volumes.`,
+      source: sources[Math.floor(Math.random() * sources.length)],
+      url: `https://example.com/news/${generateId()}`,
+      publishedAt: new Date(Date.now() - Math.random() * 86400000 * 3).toISOString(),
+      sentiment: ["positive", "negative", "neutral"][Math.floor(Math.random() * 3)] as "positive" | "negative" | "neutral",
+      symbols: [symbol.toUpperCase()],
+    }));
+
+    res.json(news.sort((a, b) => 
+      new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+    ));
+  });
+
+  app.get("/api/whale/orders", (_req: Request, res: Response) => {
+    const symbols = STOCK_LISTS.momentum.slice(0, 30);
+    const numOrders = Math.floor(Math.random() * 10) + 5;
+    
+    const orders = Array.from({ length: numOrders }, () => {
+      const symbol = symbols[Math.floor(Math.random() * symbols.length)];
+      const quote = generateQuote(symbol);
+      const size = Math.floor(Math.random() * 500000) + 50000;
+      
+      return {
+        id: generateId(),
+        symbol,
+        side: Math.random() > 0.5 ? "buy" : "sell",
+        size,
+        price: quote.price,
+        value: size * quote.price,
+        exchange: ["NYSE", "NASDAQ", "ARCA", "BATS"][Math.floor(Math.random() * 4)],
+        timestamp: new Date(Date.now() - Math.random() * 3600000).toISOString(),
+      };
+    });
+
+    res.json(orders.sort((a, b) => b.value - a.value));
+  });
+
+  app.post("/api/backtest", (req: Request, res: Response) => {
+    const { symbol, strategy, startDate, endDate } = req.body;
+    
+    const trades = Math.floor(Math.random() * 50) + 20;
+    const winRate = 45 + Math.random() * 25;
+    const winners = Math.round(trades * winRate / 100);
+    const losers = trades - winners;
+    
+    const result: BacktestResult = {
+      strategy,
+      symbol: symbol.toUpperCase(),
+      startDate,
+      endDate,
+      trades,
+      winners,
+      losers,
+      winRate,
+      profitFactor: 1 + Math.random() * 1.5,
+      totalReturn: -10 + Math.random() * 50,
+      maxDrawdown: 5 + Math.random() * 20,
+      sharpeRatio: 0.5 + Math.random() * 2,
+    };
+
+    res.json(result);
+  });
 
   return httpServer;
 }

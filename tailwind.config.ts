@@ -6,9 +6,10 @@ export default {
   theme: {
     extend: {
       borderRadius: {
-        lg: ".5625rem", /* 9px */
-        md: ".375rem", /* 6px */
-        sm: ".1875rem", /* 3px */
+        lg: ".5625rem",
+        md: ".375rem",
+        sm: ".1875rem",
+        none: "0",
       },
       colors: {
         // Flat / base colors (regular buttons)
@@ -81,6 +82,26 @@ export default {
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
+        strategy: {
+          intraday: {
+            DEFAULT: "hsl(var(--strategy-intraday) / <alpha-value>)",
+            foreground: "hsl(var(--strategy-intraday-foreground) / <alpha-value>)",
+          },
+          swing: {
+            DEFAULT: "hsl(var(--strategy-swing) / <alpha-value>)",
+            foreground: "hsl(var(--strategy-swing-foreground) / <alpha-value>)",
+          },
+          momentum: {
+            DEFAULT: "hsl(var(--strategy-momentum) / <alpha-value>)",
+            foreground: "hsl(var(--strategy-momentum-foreground) / <alpha-value>)",
+          },
+          reversal: {
+            DEFAULT: "hsl(var(--strategy-reversal) / <alpha-value>)",
+            foreground: "hsl(var(--strategy-reversal-foreground) / <alpha-value>)",
+          },
+        },
+        long: "hsl(var(--long) / <alpha-value>)",
+        short: "hsl(var(--short) / <alpha-value>)",
       },
       fontFamily: {
         sans: ["var(--font-sans)"],
