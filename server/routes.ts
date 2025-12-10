@@ -9,6 +9,8 @@ import {
   type MultiTimeframe,
   type NewsItem,
   type BacktestResult,
+  type BacktestTrade,
+  type EquityPoint,
   type StrategyType
 } from "@shared/schema";
 
@@ -551,24 +553,137 @@ export async function registerRoutes(
   app.post("/api/backtest", (req: Request, res: Response) => {
     const { symbol, strategy, startDate, endDate } = req.body;
     
-    const trades = Math.floor(Math.random() * 50) + 20;
+    const numTrades = Math.floor(Math.random() * 40) + 25;
     const winRate = 45 + Math.random() * 25;
-    const winners = Math.round(trades * winRate / 100);
-    const losers = trades - winners;
+    const winners = Math.round(numTrades * winRate / 100);
+    const losers = numTrades - winners;
+    
+    const patterns = ["Bull Flag", "Bear Flag", "Breakout", "Reversal", "Gap Fill", "VWAP Bounce", "EMA Cross", "RSI Divergence"];
+    
+    const tradeHistory: BacktestTrade[] = [];
+    const startDateObj = new Date(startDate);
+    const endDateObj = new Date(endDate);
+    const daySpan = Math.max(1, Math.floor((endDateObj.getTime() - startDateObj.getTime()) / (1000 * 60 * 60 * 24)));
+    const daysPerTrade = Math.max(1, Math.floor(daySpan / numTrades));
+    
+    let basePrice = 100 + Math.random() * 300;
+    let cumulativePnl = 0;
+    const pnlList: number[] = [];
+    let maxConsecutiveWins = 0;
+    let maxConsecutiveLosses = 0;
+    let currentWins = 0;
+    let currentLosses = 0;
+    
+    for (let i = 0; i < numTrades; i++) {
+      const isWinner = i < winners;
+      const direction = Math.random() > 0.4 ? "LONG" : "SHORT";
+      const entryPrice = basePrice * (0.99 + Math.random() * 0.02);
+      const pnlPercent = isWinner 
+        ? (1 + Math.random() * 4)
+        : -(0.5 + Math.random() * 3);
+      
+      const exitPrice = direction === "LONG"
+        ? entryPrice * (1 + pnlPercent / 100)
+        : entryPrice * (1 - pnlPercent / 100);
+      
+      const shares = Math.floor(100 + Math.random() * 900);
+      const pnl = shares * (exitPrice - entryPrice) * (direction === "LONG" ? 1 : -1);
+      
+      const entryDateOffset = i * daysPerTrade;
+      const holdDays = Math.floor(1 + Math.random() * Math.min(5, daysPerTrade - 1));
+      const entryDate = new Date(startDateObj.getTime() + entryDateOffset * 24 * 60 * 60 * 1000);
+      const exitDate = new Date(entryDate.getTime() + holdDays * 24 * 60 * 60 * 1000);
+      
+      tradeHistory.push({
+        id: generateId(),
+        entryDate: entryDate.toISOString().split("T")[0],
+        exitDate: exitDate.toISOString().split("T")[0],
+        direction: direction as "LONG" | "SHORT",
+        entryPrice,
+        exitPrice,
+        shares,
+        pnl,
+        pnlPercent: pnl > 0 ? Math.abs(pnlPercent) : -Math.abs(pnlPercent),
+        pattern: patterns[Math.floor(Math.random() * patterns.length)],
+      });
+      
+      cumulativePnl += pnl;
+      pnlList.push(pnl);
+      basePrice = basePrice * (1 + (Math.random() - 0.5) * 0.02);
+      
+      if (pnl > 0) {
+        currentWins++;
+        currentLosses = 0;
+        maxConsecutiveWins = Math.max(maxConsecutiveWins, currentWins);
+      } else {
+        currentLosses++;
+        currentWins = 0;
+        maxConsecutiveLosses = Math.max(maxConsecutiveLosses, currentLosses);
+      }
+    }
+    
+    tradeHistory.sort(() => Math.random() - 0.5);
+    
+    const equityCurve: EquityPoint[] = [];
+    let equity = 10000;
+    let peakEquity = equity;
+    
+    const equityPoints = Math.min(50, numTrades);
+    const tradesPerPoint = Math.max(1, Math.floor(numTrades / equityPoints));
+    
+    for (let i = 0; i < equityPoints; i++) {
+      const tradeIdx = i * tradesPerPoint;
+      if (tradeIdx < tradeHistory.length) {
+        equity += tradeHistory[tradeIdx].pnl * 0.1;
+        peakEquity = Math.max(peakEquity, equity);
+        const drawdown = ((peakEquity - equity) / peakEquity) * 100;
+        
+        equityCurve.push({
+          date: tradeHistory[tradeIdx].exitDate,
+          equity: Math.max(1000, equity),
+          drawdown: Math.max(0, drawdown),
+        });
+      }
+    }
+    
+    const winningTrades = pnlList.filter(p => p > 0);
+    const losingTrades = pnlList.filter(p => p < 0);
+    const avgWin = winningTrades.length > 0 ? winningTrades.reduce((a, b) => a + b, 0) / winningTrades.length : 0;
+    const avgLoss = losingTrades.length > 0 ? Math.abs(losingTrades.reduce((a, b) => a + b, 0) / losingTrades.length) : 0;
+    const largestWin = winningTrades.length > 0 ? Math.max(...winningTrades) : 0;
+    const largestLoss = losingTrades.length > 0 ? Math.abs(Math.min(...losingTrades)) : 0;
+    
+    const totalReturn = (cumulativePnl / 10000) * 100;
+    const maxDrawdown = 5 + Math.random() * 15;
+    const sharpeRatio = 0.5 + Math.random() * 2;
+    const sortinoRatio = sharpeRatio * (1 + Math.random() * 0.3);
+    const calmarRatio = totalReturn > 0 ? totalReturn / maxDrawdown : 0;
+    const profitFactor = avgLoss > 0 ? (avgWin * winners) / (avgLoss * losers) : avgWin > 0 ? 999 : 0;
     
     const result: BacktestResult = {
       strategy,
       symbol: symbol.toUpperCase(),
       startDate,
       endDate,
-      trades,
+      trades: numTrades,
       winners,
       losers,
       winRate,
-      profitFactor: 1 + Math.random() * 1.5,
-      totalReturn: -10 + Math.random() * 50,
-      maxDrawdown: 5 + Math.random() * 20,
-      sharpeRatio: 0.5 + Math.random() * 2,
+      profitFactor: Math.max(0.1, Math.min(profitFactor, 5)),
+      totalReturn,
+      maxDrawdown,
+      sharpeRatio,
+      sortinoRatio,
+      calmarRatio: Math.max(0, calmarRatio),
+      avgWin,
+      avgLoss,
+      largestWin,
+      largestLoss,
+      avgHoldingPeriod: 1 + Math.random() * 4,
+      consecutiveWins: maxConsecutiveWins,
+      consecutiveLosses: maxConsecutiveLosses,
+      tradeHistory,
+      equityCurve,
     };
 
     res.json(result);

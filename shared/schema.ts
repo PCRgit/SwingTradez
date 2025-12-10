@@ -143,6 +143,29 @@ export const newsItemSchema = z.object({
 
 export type NewsItem = z.infer<typeof newsItemSchema>;
 
+export const backtestTradeSchema = z.object({
+  id: z.string(),
+  entryDate: z.string(),
+  exitDate: z.string(),
+  direction: z.enum(["LONG", "SHORT"]),
+  entryPrice: z.number(),
+  exitPrice: z.number(),
+  shares: z.number(),
+  pnl: z.number(),
+  pnlPercent: z.number(),
+  pattern: z.string(),
+});
+
+export type BacktestTrade = z.infer<typeof backtestTradeSchema>;
+
+export const equityPointSchema = z.object({
+  date: z.string(),
+  equity: z.number(),
+  drawdown: z.number(),
+});
+
+export type EquityPoint = z.infer<typeof equityPointSchema>;
+
 export const backtestResultSchema = z.object({
   strategy: z.string(),
   symbol: z.string(),
@@ -156,6 +179,17 @@ export const backtestResultSchema = z.object({
   totalReturn: z.number(),
   maxDrawdown: z.number(),
   sharpeRatio: z.number(),
+  sortinoRatio: z.number().optional(),
+  calmarRatio: z.number().optional(),
+  avgWin: z.number().optional(),
+  avgLoss: z.number().optional(),
+  largestWin: z.number().optional(),
+  largestLoss: z.number().optional(),
+  avgHoldingPeriod: z.number().optional(),
+  consecutiveWins: z.number().optional(),
+  consecutiveLosses: z.number().optional(),
+  tradeHistory: z.array(backtestTradeSchema).optional(),
+  equityCurve: z.array(equityPointSchema).optional(),
 });
 
 export type BacktestResult = z.infer<typeof backtestResultSchema>;
