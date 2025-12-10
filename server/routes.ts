@@ -544,17 +544,14 @@ export async function registerRoutes(
     const { quotes, sources } = await getMultipleQuotes(stocks.slice(0, 30));
     
     const results: ScanResult[] = [];
-    let polygonCount = 0;
     let yahooCount = 0;
     
-    for (const [symbol, quote] of quotes.entries()) {
-      if (minPrice !== undefined && quote.price < minPrice) continue;
-      if (maxPrice !== undefined && quote.price > maxPrice) continue;
-      if (minVolume !== undefined && quote.volume < minVolume) continue;
+    quotes.forEach((quote, symbol) => {
+      if (minPrice !== undefined && quote.price < minPrice) return;
+      if (maxPrice !== undefined && quote.price > maxPrice) return;
+      if (minVolume !== undefined && quote.volume < minVolume) return;
       
-      const source = sources.get(symbol) || "unknown";
-      if (source === "polygon") polygonCount++;
-      if (source === "yahoo") yahooCount++;
+      yahooCount++;
       
       const technicals = calculateTechnicals(quote);
       const { direction, strength, pattern, reasoning, whatToLookFor } = 
@@ -587,17 +584,11 @@ export async function registerRoutes(
         volume: quote.volume,
         volumeRatio: 1,
         timestamp: new Date().toISOString(),
-        dataSource: source,
+        dataSource: "yahoo",
       });
-    }
+    });
     
-    const dataSource = polygonCount > 0 && yahooCount > 0 
-      ? "polygon+yahoo" 
-      : polygonCount > 0 
-        ? "polygon" 
-        : yahooCount > 0 
-          ? "yahoo" 
-          : "unavailable";
+    const dataSource = yahooCount > 0 ? "yahoo" : "unavailable";
     
     res.json({ 
       results: results.sort((a, b) => b.riskReward - a.riskReward),
@@ -608,138 +599,94 @@ export async function registerRoutes(
     });
   });
 
+  app.get("/api/market-status", async (_req: Request, res: Response) => {
+    const { getMarketStatus } = await import("./market-data");
+    const status = getMarketStatus();
+    res.json(status);
+  });
+
+  app.get("/api/after-market", async (_req: Request, res: Response) => {
+    const { fetchAfterMarketMovers } = await import("./market-data");
+    const data = await fetchAfterMarketMovers();
+    res.json({
+      ...data,
+      timestamp: new Date().toISOString(),
+      dataSource: "yahoo",
+    });
+  });
+
   app.get("/api/dashboard/recommendations", async (_req: Request, res: Response) => {
-    const cacheKey = "dashboard:recommendations";
-    let recommendations = getCached<any>(cacheKey, 60000);
+    const { fetchMarketMovers: fetchYahooMovers, getMarketStatus } = await import("./market-data");
     
-    if (!recommendations) {
-      const movers = await fetchMarketMovers();
-      const news = await fetchPolygonNews(undefined, 10);
-      
-      const topPicks: any[] = [];
-      let dataSource = "polygon";
-      
-      if (movers.gainers.length > 0) {
-        for (const gainer of movers.gainers.slice(0, 5)) {
-          const ticker = gainer.ticker;
-          const day = gainer.day || {};
-          const prevDay = gainer.prevDay || {};
-          const changePercent = prevDay.c ? ((day.c - prevDay.c) / prevDay.c) * 100 : 0;
-          const volumeRatio = day.v && prevDay.v ? day.v / prevDay.v : 1;
-          const confidence = Math.min(95, Math.round(70 + changePercent + (volumeRatio > 1.5 ? 5 : 0)));
-          
-          topPicks.push({
-            symbol: ticker,
-            action: changePercent > 3 ? "BUY" : "WATCH",
-            price: day.c || 0,
-            change: changePercent,
-            volume: day.v || 0,
-            reasoning: `${changePercent.toFixed(1)}% gain with ${volumeRatio > 1.5 ? "above-average" : "normal"} volume. ${changePercent > 5 ? "Strong momentum signal." : "Moderate momentum."} Entry on pullback to ${(day.c * 0.98).toFixed(2)}.`,
-            plan: {
-              entry: day.c * 0.98,
-              stop: day.c * 0.95,
-              target: day.c * 1.10,
-              riskReward: parseFloat(((day.c * 0.10) / (day.c * 0.03)).toFixed(1)),
-              timeframe: changePercent > 5 ? "1-3 days" : "2-5 days",
-            },
-            confidence,
-            source: "polygon_movers",
-          });
-        }
-      }
-      
-      if (movers.losers.length > 0) {
-        for (const loser of movers.losers.slice(0, 3)) {
-          const ticker = loser.ticker;
-          const day = loser.day || {};
-          const prevDay = loser.prevDay || {};
-          const changePercent = prevDay.c ? ((day.c - prevDay.c) / prevDay.c) * 100 : 0;
-          
-          if (changePercent < -5) {
-            const oversoldStrength = Math.abs(changePercent);
-            topPicks.push({
-              symbol: ticker,
-              action: "WATCH",
-              price: day.c || 0,
-              change: changePercent,
-              volume: day.v || 0,
-              reasoning: `${Math.abs(changePercent).toFixed(1)}% decline. ${oversoldStrength > 10 ? "Heavily oversold - potential bounce." : "Moderately oversold."} Wait for reversal confirmation before entry.`,
-              plan: {
-                entry: day.c * 1.02,
-                stop: day.c * 0.97,
-                target: day.c * 1.15,
-                riskReward: parseFloat(((day.c * 0.13) / (day.c * 0.05)).toFixed(1)),
-                timeframe: "3-7 days",
-              },
-              confidence: Math.round(40 + oversoldStrength),
-              source: "polygon_movers",
-            });
-          }
-        }
-      }
-      
-      if (topPicks.length === 0) {
-        dataSource = "polygon_quotes";
-        const fallbackSymbols = ["NVDA", "AAPL", "MSFT", "TSLA", "AMD"];
-        const quotePromises = fallbackSymbols.map(async (symbol) => {
-          const quote = await fetchPolygonQuote(symbol);
-          if (!quote) {
-            const snapshot = await fetchPolygonSnapshot(symbol);
-            return snapshot;
-          }
-          return quote;
-        });
-        
-        const quotes = await Promise.all(quotePromises);
-        for (const quote of quotes) {
-          if (quote && quote.price > 0) {
-            const absChange = Math.abs(quote.changePercent);
-            topPicks.push({
-              symbol: quote.symbol,
-              action: quote.changePercent > 1 ? "BUY" : quote.changePercent < -1 ? "WATCH" : "HOLD",
-              price: quote.price,
-              change: quote.changePercent,
-              volume: quote.volume,
-              reasoning: quote.changePercent > 0 
-                ? `+${quote.changePercent.toFixed(2)}% today. ${absChange > 2 ? "Strong momentum." : "Steady trend."}`
-                : `${quote.changePercent.toFixed(2)}% today. ${absChange > 2 ? "Watch for support." : "Consolidating."}`,
-              plan: {
-                entry: quote.price * (quote.changePercent > 0 ? 0.99 : 1.01),
-                stop: quote.price * 0.96,
-                target: quote.price * 1.08,
-                riskReward: 2.7,
-                timeframe: "2-5 days",
-              },
-              confidence: Math.round(60 + absChange * 2),
-              source: "polygon_quote",
-            });
-          }
-        }
-        
-        if (topPicks.length === 0) {
-          dataSource = "unavailable";
-        }
-      }
-      
-      const gainersCount = movers.gainers.length;
-      const losersCount = movers.losers.length;
-      const sentimentRatio = gainersCount + losersCount > 0 
-        ? gainersCount / (gainersCount + losersCount) 
-        : 0.5;
-      
-      recommendations = {
-        picks: topPicks.slice(0, 8),
-        marketSentiment: sentimentRatio > 0.55 ? "bullish" : sentimentRatio < 0.45 ? "bearish" : "neutral",
-        sentimentRatio: Math.round(sentimentRatio * 100),
-        dataSource,
-        lastUpdated: new Date().toISOString(),
-        topNews: news.slice(0, 5),
-      };
-      
-      setCache(cacheKey, recommendations);
+    const movers = await fetchYahooMovers();
+    const news = await fetchPolygonNews(undefined, 10);
+    const marketStatus = getMarketStatus();
+    
+    const topPicks: any[] = [];
+    
+    for (const gainer of movers.gainers.slice(0, 5)) {
+      const isStrong = gainer.changePercent > 3;
+      topPicks.push({
+        symbol: gainer.symbol,
+        action: isStrong ? "BUY" : "WATCH",
+        price: gainer.price,
+        change: gainer.changePercent,
+        volume: gainer.volume,
+        reasoning: `${gainer.changePercent > 0 ? "+" : ""}${gainer.changePercent.toFixed(2)}% today. ${isStrong ? "Strong momentum - continuation expected." : "Steady trend."}`,
+        plan: {
+          entry: gainer.price * 0.98,
+          stop: gainer.price * 0.95,
+          target: gainer.price * 1.10,
+          riskReward: parseFloat(((gainer.price * 0.10) / (gainer.price * 0.03)).toFixed(1)),
+          timeframe: isStrong ? "1-3 days" : "2-5 days",
+        },
+        confidence: Math.min(95, Math.round(70 + gainer.changePercent)),
+        source: "yahoo_live",
+      });
     }
     
-    res.json(recommendations);
+    for (const loser of movers.losers.slice(0, 3)) {
+      if (loser.changePercent < -3) {
+        topPicks.push({
+          symbol: loser.symbol,
+          action: "WATCH",
+          price: loser.price,
+          change: loser.changePercent,
+          volume: loser.volume,
+          reasoning: `${loser.changePercent.toFixed(2)}% decline. ${Math.abs(loser.changePercent) > 5 ? "Oversold - watch for bounce." : "Moderate pullback."} Wait for reversal confirmation.`,
+          plan: {
+            entry: loser.price * 1.02,
+            stop: loser.price * 0.97,
+            target: loser.price * 1.12,
+            riskReward: 2.4,
+            timeframe: "3-7 days",
+          },
+          confidence: Math.round(40 + Math.abs(loser.changePercent)),
+          source: "yahoo_live",
+        });
+      }
+    }
+    
+    const gainersCount = movers.gainers.length;
+    const losersCount = movers.losers.length;
+    const sentimentRatio = gainersCount + losersCount > 0 
+      ? gainersCount / (gainersCount + losersCount) 
+      : 0.5;
+    
+    res.json({
+      picks: topPicks.slice(0, 8),
+      marketStatus,
+      marketSentiment: sentimentRatio > 0.55 ? "bullish" : sentimentRatio < 0.45 ? "bearish" : "neutral",
+      sentimentRatio: Math.round(sentimentRatio * 100),
+      dataSource: "yahoo_live",
+      lastUpdated: new Date().toISOString(),
+      topNews: news.slice(0, 5),
+      movers: {
+        gainers: movers.gainers.slice(0, 5),
+        losers: movers.losers.slice(0, 5),
+        mostActive: movers.mostActive.slice(0, 5),
+      },
+    });
   });
 
   app.get("/api/quote/:symbol", async (req: Request, res: Response) => {

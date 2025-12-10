@@ -1,120 +1,51 @@
 import type { Quote, TechnicalIndicators } from "@shared/schema";
 
-const POLYGON_API_KEY = process.env.POLYGON_API_KEY || "";
+export type MarketStatus = "pre-market" | "open" | "after-hours" | "closed";
 
-interface CacheEntry<T> {
-  data: T;
-  timestamp: number;
-}
-
-const cache = new Map<string, CacheEntry<any>>();
-const CACHE_TTL = 30000;
-
-function getCached<T>(key: string): T | null {
-  const entry = cache.get(key);
-  if (entry && Date.now() - entry.timestamp < CACHE_TTL) {
-    return entry.data as T;
-  }
-  return null;
-}
-
-function setCache<T>(key: string, data: T): void {
-  cache.set(key, { data, timestamp: Date.now() });
-}
-
-export async function fetchPolygonQuote(symbol: string): Promise<Quote | null> {
-  if (!POLYGON_API_KEY) return null;
+export function getMarketStatus(): { status: MarketStatus; message: string; nextOpen?: string } {
+  const now = new Date();
+  const nyTime = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const day = nyTime.getDay();
+  const hours = nyTime.getHours();
+  const minutes = nyTime.getMinutes();
+  const timeInMinutes = hours * 60 + minutes;
   
-  const cacheKey = `polygon:quote:${symbol}`;
-  const cached = getCached<Quote>(cacheKey);
-  if (cached) return cached;
+  const preMarketStart = 4 * 60;
+  const marketOpen = 9 * 60 + 30;
+  const marketClose = 16 * 60;
+  const afterHoursEnd = 20 * 60;
   
-  try {
-    const response = await fetch(
-      `https://api.polygon.io/v2/aggs/ticker/${symbol}/prev?apiKey=${POLYGON_API_KEY}`
-    );
-    
-    if (!response.ok) {
-      console.error(`Polygon API error: ${response.status} ${response.statusText}`);
-      return null;
-    }
-    
-    const data = await response.json();
-    if (!data.results || data.results.length === 0) return null;
-    
-    const result = data.results[0];
-    const quote: Quote = {
-      symbol: symbol.toUpperCase(),
-      price: result.c || 0,
-      change: (result.c || 0) - (result.o || 0),
-      changePercent: result.o ? ((result.c - result.o) / result.o) * 100 : 0,
-      volume: result.v || 0,
-      high: result.h || 0,
-      low: result.l || 0,
-      open: result.o || 0,
-      previousClose: result.o || 0,
-      timestamp: new Date().toISOString(),
+  if (day === 0 || day === 6) {
+    return { 
+      status: "closed", 
+      message: "Weekend - Markets closed",
+      nextOpen: "Monday 9:30 AM ET"
     };
-    
-    setCache(cacheKey, quote);
-    return quote;
-  } catch (error) {
-    console.error(`Polygon quote error for ${symbol}:`, error);
-    return null;
+  }
+  
+  if (timeInMinutes < preMarketStart) {
+    return { status: "closed", message: "Markets closed", nextOpen: "4:00 AM ET (Pre-market)" };
+  } else if (timeInMinutes < marketOpen) {
+    return { status: "pre-market", message: "Pre-market trading" };
+  } else if (timeInMinutes < marketClose) {
+    return { status: "open", message: "Market open" };
+  } else if (timeInMinutes < afterHoursEnd) {
+    return { status: "after-hours", message: "After-hours trading" };
+  } else {
+    return { status: "closed", message: "Markets closed", nextOpen: "Tomorrow 4:00 AM ET" };
   }
 }
 
-export async function fetchPolygonSnapshot(symbol: string): Promise<Quote | null> {
-  if (!POLYGON_API_KEY) return null;
-  
-  const cacheKey = `polygon:snapshot:${symbol}`;
-  const cached = getCached<Quote>(cacheKey);
-  if (cached) return cached;
-  
-  try {
-    const response = await fetch(
-      `https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${symbol}?apiKey=${POLYGON_API_KEY}`
-    );
-    
-    if (!response.ok) {
-      console.error(`Polygon snapshot error: ${response.status}`);
-      return null;
-    }
-    
-    const data = await response.json();
-    if (!data.ticker) return null;
-    
-    const ticker = data.ticker;
-    const day = ticker.day || {};
-    const prevDay = ticker.prevDay || {};
-    const change = (day.c || ticker.lastTrade?.p || 0) - (prevDay.c || 0);
-    
-    const quote: Quote = {
-      symbol: symbol.toUpperCase(),
-      price: day.c || ticker.lastTrade?.p || prevDay.c || 0,
-      change,
-      changePercent: prevDay.c ? (change / prevDay.c) * 100 : 0,
-      volume: day.v || 0,
-      high: day.h || prevDay.h || 0,
-      low: day.l || prevDay.l || 0,
-      open: day.o || prevDay.o || 0,
-      previousClose: prevDay.c || 0,
-      timestamp: new Date().toISOString(),
-    };
-    
-    setCache(cacheKey, quote);
-    return quote;
-  } catch (error) {
-    console.error(`Polygon snapshot error for ${symbol}:`, error);
-    return null;
-  }
+export interface ExtendedQuote extends Quote {
+  postMarketPrice?: number;
+  postMarketChange?: number;
+  postMarketChangePercent?: number;
+  preMarketPrice?: number;
+  preMarketChange?: number;
+  preMarketChangePercent?: number;
 }
 
 export async function fetchYahooQuote(symbol: string): Promise<Quote | null> {
-  const cacheKey = `yahoo:quote:${symbol}`;
-  const cached = getCached<Quote>(cacheKey);
-  if (cached) return cached;
-  
   try {
     const response = await fetch(
       `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`,
@@ -126,7 +57,7 @@ export async function fetchYahooQuote(symbol: string): Promise<Quote | null> {
     );
     
     if (!response.ok) {
-      console.error(`Yahoo API error: ${response.status}`);
+      console.error(`Yahoo API error for ${symbol}: ${response.status}`);
       return null;
     }
     
@@ -135,65 +66,363 @@ export async function fetchYahooQuote(symbol: string): Promise<Quote | null> {
     if (!result) return null;
     
     const meta = result.meta;
-    const quote: Quote = {
+    const price = meta.regularMarketPrice || 0;
+    const previousClose = meta.previousClose || meta.chartPreviousClose || price;
+    const change = price - previousClose;
+    
+    return {
       symbol: symbol.toUpperCase(),
-      price: meta.regularMarketPrice || 0,
-      change: (meta.regularMarketPrice || 0) - (meta.previousClose || 0),
-      changePercent: meta.previousClose 
-        ? ((meta.regularMarketPrice - meta.previousClose) / meta.previousClose) * 100 
-        : 0,
+      price,
+      change,
+      changePercent: previousClose ? (change / previousClose) * 100 : 0,
       volume: meta.regularMarketVolume || 0,
-      high: meta.regularMarketDayHigh || meta.regularMarketPrice || 0,
-      low: meta.regularMarketDayLow || meta.regularMarketPrice || 0,
-      open: meta.regularMarketOpen || meta.previousClose || 0,
-      previousClose: meta.previousClose || 0,
+      high: meta.regularMarketDayHigh || price,
+      low: meta.regularMarketDayLow || price,
+      open: meta.regularMarketOpen || previousClose,
+      previousClose,
       timestamp: new Date().toISOString(),
     };
-    
-    setCache(cacheKey, quote);
-    return quote;
   } catch (error) {
     console.error(`Yahoo quote error for ${symbol}:`, error);
     return null;
   }
 }
 
-export async function getQuote(symbol: string): Promise<{ quote: Quote | null; source: string }> {
-  let quote = await fetchPolygonQuote(symbol);
-  if (quote && quote.price > 0) {
-    return { quote, source: "polygon" };
+export async function fetchYahooExtendedQuote(symbol: string): Promise<ExtendedQuote | null> {
+  try {
+    const response = await fetch(
+      `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${symbol}`,
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        }
+      }
+    );
+    
+    if (!response.ok) {
+      console.error(`Yahoo extended quote error for ${symbol}: ${response.status}`);
+      return null;
+    }
+    
+    const data = await response.json();
+    const quote = data.quoteResponse?.result?.[0];
+    if (!quote) return null;
+    
+    const price = quote.regularMarketPrice || 0;
+    const previousClose = quote.regularMarketPreviousClose || price;
+    const change = quote.regularMarketChange || 0;
+    
+    return {
+      symbol: symbol.toUpperCase(),
+      price,
+      change,
+      changePercent: quote.regularMarketChangePercent || 0,
+      volume: quote.regularMarketVolume || 0,
+      high: quote.regularMarketDayHigh || price,
+      low: quote.regularMarketDayLow || price,
+      open: quote.regularMarketOpen || previousClose,
+      previousClose,
+      timestamp: new Date().toISOString(),
+      postMarketPrice: quote.postMarketPrice,
+      postMarketChange: quote.postMarketChange,
+      postMarketChangePercent: quote.postMarketChangePercent,
+      preMarketPrice: quote.preMarketPrice,
+      preMarketChange: quote.preMarketChange,
+      preMarketChangePercent: quote.preMarketChangePercent,
+    };
+  } catch (error) {
+    console.error(`Yahoo extended quote error for ${symbol}:`, error);
+    return null;
   }
-  
-  quote = await fetchPolygonSnapshot(symbol);
-  if (quote && quote.price > 0) {
-    return { quote, source: "polygon" };
-  }
-  
-  quote = await fetchYahooQuote(symbol);
-  if (quote && quote.price > 0) {
-    return { quote, source: "yahoo" };
-  }
-  
-  return { quote: null, source: "unavailable" };
 }
 
-export async function getMultipleQuotes(
-  symbols: string[]
-): Promise<{ quotes: Map<string, Quote>; sources: Map<string, string> }> {
-  const quotes = new Map<string, Quote>();
-  const sources = new Map<string, string>();
+export async function fetchExtendedQuotes(symbols: string[]): Promise<Map<string, ExtendedQuote>> {
+  const quotes = new Map<string, ExtendedQuote>();
   
-  await Promise.all(
-    symbols.map(async (symbol) => {
-      const { quote, source } = await getQuote(symbol);
-      if (quote) {
-        quotes.set(symbol, quote);
-        sources.set(symbol, source);
+  const batchSize = 10;
+  for (let i = 0; i < symbols.length; i += batchSize) {
+    const batch = symbols.slice(i, i + batchSize);
+    const promises = batch.map(async (symbol) => {
+      try {
+        const response = await fetch(
+          `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1m&range=1d&includePrePost=true`,
+          {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            }
+          }
+        );
+        
+        if (!response.ok) return null;
+        
+        const data = await response.json();
+        const result = data.chart?.result?.[0];
+        if (!result) return null;
+        
+        const meta = result.meta;
+        const price = meta.regularMarketPrice || 0;
+        const previousClose = meta.previousClose || meta.chartPreviousClose || price;
+        const change = price - previousClose;
+        
+        const postMarketPrice = meta.postMarketPrice;
+        const postMarketChange = postMarketPrice ? postMarketPrice - price : undefined;
+        const postMarketChangePercent = postMarketPrice && price ? ((postMarketPrice - price) / price) * 100 : undefined;
+        
+        const preMarketPrice = meta.preMarketPrice;
+        const preMarketChange = preMarketPrice ? preMarketPrice - previousClose : undefined;
+        const preMarketChangePercent = preMarketPrice && previousClose ? ((preMarketPrice - previousClose) / previousClose) * 100 : undefined;
+        
+        return {
+          symbol: symbol.toUpperCase(),
+          price,
+          change,
+          changePercent: previousClose ? (change / previousClose) * 100 : 0,
+          volume: meta.regularMarketVolume || 0,
+          high: meta.regularMarketDayHigh || price,
+          low: meta.regularMarketDayLow || price,
+          open: meta.regularMarketOpen || previousClose,
+          previousClose,
+          timestamp: new Date().toISOString(),
+          postMarketPrice,
+          postMarketChange,
+          postMarketChangePercent,
+          preMarketPrice,
+          preMarketChange,
+          preMarketChangePercent,
+        } as ExtendedQuote;
+      } catch (error) {
+        console.error(`Extended quote error for ${symbol}:`, error);
+        return null;
       }
-    })
-  );
+    });
+    
+    const results = await Promise.all(promises);
+    results.forEach(quote => {
+      if (quote && quote.price > 0) {
+        quotes.set(quote.symbol, quote);
+      }
+    });
+  }
   
-  return { quotes, sources };
+  return quotes;
+}
+
+export async function fetchYahooMultipleQuotes(symbols: string[]): Promise<Map<string, Quote>> {
+  const quotes = new Map<string, Quote>();
+  
+  const batchSize = 10;
+  for (let i = 0; i < symbols.length; i += batchSize) {
+    const batch = symbols.slice(i, i + batchSize);
+    const promises = batch.map(async (symbol) => {
+      const quote = await fetchYahooQuote(symbol);
+      if (quote && quote.price > 0) {
+        quotes.set(symbol, quote);
+      }
+    });
+    await Promise.all(promises);
+  }
+  
+  return quotes;
+}
+
+export async function fetchMarketMovers(): Promise<{
+  gainers: Quote[];
+  losers: Quote[];
+  mostActive: Quote[];
+}> {
+  const majorStocks = [
+    "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "AMD", "NFLX", "CRM",
+    "ORCL", "INTC", "QCOM", "AVGO", "ADBE", "PYPL", "SQ", "SHOP", "COIN", "PLTR",
+    "UBER", "LYFT", "DIS", "BA", "JPM", "GS", "BAC", "WFC", "V", "MA",
+    "XOM", "CVX", "COP", "PFE", "JNJ", "UNH", "MRK", "ABBV", "LLY", "BMY"
+  ];
+  
+  const quotes = await fetchYahooMultipleQuotes(majorStocks);
+  const allQuotes = Array.from(quotes.values()).filter(q => q.price > 0);
+  
+  const gainers = [...allQuotes]
+    .filter(q => q.changePercent > 0)
+    .sort((a, b) => b.changePercent - a.changePercent)
+    .slice(0, 10);
+    
+  const losers = [...allQuotes]
+    .filter(q => q.changePercent < 0)
+    .sort((a, b) => a.changePercent - b.changePercent)
+    .slice(0, 10);
+    
+  const mostActive = [...allQuotes]
+    .sort((a, b) => b.volume - a.volume)
+    .slice(0, 10);
+  
+  return { gainers, losers, mostActive };
+}
+
+export async function fetchAfterMarketMovers(): Promise<{
+  afterHoursGainers: Array<ExtendedQuote & { afterHoursChange?: number; hasExtendedData: boolean }>;
+  afterHoursLosers: Array<ExtendedQuote & { afterHoursChange?: number; hasExtendedData: boolean }>;
+  tomorrowWatchlist: Array<{
+    symbol: string;
+    price: number;
+    change: number;
+    regularChange: number;
+    afterHoursChange?: number;
+    hasExtendedData: boolean;
+    action: string;
+    reasoning: string;
+    plan: {
+      entry: number;
+      stop: number;
+      target: number;
+      riskReward: number;
+      strategy: string;
+    };
+  }>;
+  isAfterHours: boolean;
+  hasExtendedData: boolean;
+  extendedDataCount: number;
+}> {
+  const majorStocks = [
+    "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "AMD", "NFLX", "CRM",
+    "ORCL", "INTC", "QCOM", "AVGO", "ADBE", "PYPL", "SHOP", "COIN", "PLTR",
+    "UBER", "LYFT", "DIS", "BA", "JPM", "GS", "BAC", "WFC", "V", "MA",
+    "XOM", "CVX", "COP", "PFE", "JNJ", "UNH", "MRK", "ABBV", "LLY", "BMY"
+  ];
+  
+  const extendedQuotes = await fetchExtendedQuotes(majorStocks);
+  const allQuotes = Array.from(extendedQuotes.values()).filter(q => q.price > 0);
+  
+  const marketStatus = getMarketStatus();
+  const isAfterHours = marketStatus.status === "after-hours" || marketStatus.status === "closed";
+  const isPreMarket = marketStatus.status === "pre-market";
+  
+  let afterHoursGainers: Array<ExtendedQuote & { afterHoursChange?: number; hasExtendedData: boolean }> = [];
+  let afterHoursLosers: Array<ExtendedQuote & { afterHoursChange?: number; hasExtendedData: boolean }> = [];
+  let hasAnyExtendedData = false;
+  let extendedDataCount = 0;
+  
+  if (isAfterHours) {
+    const quotesWithPostMarket = allQuotes.filter(q => 
+      q.postMarketPrice !== undefined && 
+      q.postMarketChangePercent !== undefined &&
+      !isNaN(q.postMarketChangePercent)
+    );
+    extendedDataCount = quotesWithPostMarket.length;
+    hasAnyExtendedData = quotesWithPostMarket.length > 0;
+    
+    if (quotesWithPostMarket.length >= 3) {
+      afterHoursGainers = quotesWithPostMarket
+        .filter(q => (q.postMarketChangePercent || 0) > 0)
+        .sort((a, b) => (b.postMarketChangePercent || 0) - (a.postMarketChangePercent || 0))
+        .slice(0, 5)
+        .map(q => ({ ...q, afterHoursChange: q.postMarketChangePercent, hasExtendedData: true }));
+        
+      afterHoursLosers = quotesWithPostMarket
+        .filter(q => (q.postMarketChangePercent || 0) < 0)
+        .sort((a, b) => (a.postMarketChangePercent || 0) - (b.postMarketChangePercent || 0))
+        .slice(0, 5)
+        .map(q => ({ ...q, afterHoursChange: q.postMarketChangePercent, hasExtendedData: true }));
+    }
+  } else if (isPreMarket) {
+    const quotesWithPreMarket = allQuotes.filter(q => 
+      q.preMarketPrice !== undefined && 
+      q.preMarketChangePercent !== undefined &&
+      !isNaN(q.preMarketChangePercent)
+    );
+    extendedDataCount = quotesWithPreMarket.length;
+    hasAnyExtendedData = quotesWithPreMarket.length > 0;
+    
+    if (quotesWithPreMarket.length >= 3) {
+      afterHoursGainers = quotesWithPreMarket
+        .filter(q => (q.preMarketChangePercent || 0) > 0)
+        .sort((a, b) => (b.preMarketChangePercent || 0) - (a.preMarketChangePercent || 0))
+        .slice(0, 5)
+        .map(q => ({ ...q, afterHoursChange: q.preMarketChangePercent, hasExtendedData: true }));
+        
+      afterHoursLosers = quotesWithPreMarket
+        .filter(q => (q.preMarketChangePercent || 0) < 0)
+        .sort((a, b) => (a.preMarketChangePercent || 0) - (b.preMarketChangePercent || 0))
+        .slice(0, 5)
+        .map(q => ({ ...q, afterHoursChange: q.preMarketChangePercent, hasExtendedData: true }));
+    }
+  }
+  
+  if (afterHoursGainers.length === 0) {
+    afterHoursGainers = allQuotes
+      .filter(q => q.changePercent > 0)
+      .sort((a, b) => b.changePercent - a.changePercent)
+      .slice(0, 5)
+      .map(q => ({ ...q, afterHoursChange: undefined, hasExtendedData: false }));
+  }
+  
+  if (afterHoursLosers.length === 0) {
+    afterHoursLosers = allQuotes
+      .filter(q => q.changePercent < 0)
+      .sort((a, b) => a.changePercent - b.changePercent)
+      .slice(0, 5)
+      .map(q => ({ ...q, afterHoursChange: undefined, hasExtendedData: false }));
+  }
+  
+  const tomorrowWatchlist = afterHoursGainers.slice(0, 5).map(quote => {
+    const hasRealExtendedData = quote.hasExtendedData;
+    
+    const effectivePrice = hasRealExtendedData 
+      ? (isAfterHours && quote.postMarketPrice ? quote.postMarketPrice : quote.preMarketPrice || quote.price)
+      : quote.price;
+        
+    const effectiveChange = hasRealExtendedData && quote.afterHoursChange !== undefined 
+      ? quote.afterHoursChange 
+      : quote.changePercent;
+      
+    const isStrong = Math.abs(effectiveChange) > 3;
+    const isBullish = effectiveChange > 0;
+    
+    const entry = effectivePrice * (isBullish ? 0.98 : 1.02);
+    const stop = effectivePrice * (isBullish ? 0.95 : 1.05);
+    const target = effectivePrice * (isBullish ? 1.10 : 0.90);
+    const risk = Math.abs(entry - stop);
+    const reward = Math.abs(target - entry);
+    
+    let sessionLabel: string;
+    let strategy: string;
+    if (hasRealExtendedData) {
+      sessionLabel = isAfterHours ? "after-hours" : isPreMarket ? "pre-market" : "extended";
+      strategy = isStrong ? "Gap & Go" : "Gap Fade";
+    } else {
+      sessionLabel = "today's close";
+      strategy = isStrong ? "Momentum Continuation" : "Swing Trade";
+    }
+    
+    const reasoningPrefix = hasRealExtendedData 
+      ? `${effectiveChange > 0 ? "+" : ""}${effectiveChange.toFixed(2)}% ${sessionLabel}.`
+      : `${effectiveChange > 0 ? "+" : ""}${effectiveChange.toFixed(2)}% ${sessionLabel} (no extended data available).`;
+    
+    return {
+      symbol: quote.symbol,
+      price: effectivePrice,
+      change: effectiveChange,
+      regularChange: quote.changePercent,
+      afterHoursChange: quote.afterHoursChange,
+      hasExtendedData: hasRealExtendedData,
+      action: isBullish ? "BUY" : "SHORT",
+      reasoning: `${reasoningPrefix} ${isStrong ? "Strong momentum expected." : "Watch for follow-through."}`,
+      plan: {
+        entry,
+        stop,
+        target,
+        riskReward: risk > 0 ? reward / risk : 0,
+        strategy,
+      },
+    };
+  });
+  
+  return {
+    afterHoursGainers,
+    afterHoursLosers,
+    tomorrowWatchlist,
+    isAfterHours,
+    hasExtendedData: hasAnyExtendedData,
+    extendedDataCount,
+  };
 }
 
 export function calculateTechnicals(quote: Quote): TechnicalIndicators {
@@ -234,4 +463,26 @@ export function calculateTechnicals(quote: Quote): TechnicalIndicators {
     atr: range,
     obv: quote.volume * (quote.changePercent > 0 ? 1 : -1),
   };
+}
+
+export async function getQuote(symbol: string): Promise<{ quote: Quote | null; source: string }> {
+  const quote = await fetchYahooQuote(symbol);
+  if (quote && quote.price > 0) {
+    return { quote, source: "yahoo" };
+  }
+  return { quote: null, source: "unavailable" };
+}
+
+export async function getMultipleQuotes(symbols: string[]): Promise<{ 
+  quotes: Map<string, Quote>; 
+  sources: Map<string, string> 
+}> {
+  const quotes = await fetchYahooMultipleQuotes(symbols);
+  const sources = new Map<string, string>();
+  
+  quotes.forEach((_, symbol) => {
+    sources.set(symbol, "yahoo");
+  });
+  
+  return { quotes, sources };
 }
