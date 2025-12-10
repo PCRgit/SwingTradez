@@ -14,6 +14,90 @@ import {
   type StrategyType
 } from "@shared/schema";
 
+const POLYGON_API_KEY = process.env.POLYGON_API_KEY;
+
+async function fetchPolygonQuote(symbol: string): Promise<Quote | null> {
+  if (!POLYGON_API_KEY) return null;
+  
+  try {
+    const response = await fetch(
+      `https://api.polygon.io/v2/aggs/ticker/${symbol}/prev?adjusted=true&apiKey=${POLYGON_API_KEY}`
+    );
+    
+    if (!response.ok) {
+      console.error(`Polygon API error: ${response.status} ${response.statusText}`);
+      return null;
+    }
+    
+    const data = await response.json();
+    
+    if (data.resultsCount === 0 || !data.results || data.results.length === 0) {
+      console.error(`No results from Polygon for ${symbol}`);
+      return null;
+    }
+    
+    const result = data.results[0];
+    const change = result.c - result.o;
+    
+    return {
+      symbol: symbol.toUpperCase(),
+      price: result.c,
+      change: change,
+      changePercent: (change / result.o) * 100,
+      volume: result.v,
+      high: result.h,
+      low: result.l,
+      open: result.o,
+      previousClose: result.c - change,
+      timestamp: new Date().toISOString(),
+    };
+  } catch (error) {
+    console.error(`Failed to fetch from Polygon:`, error);
+    return null;
+  }
+}
+
+async function fetchPolygonSnapshot(symbol: string): Promise<Quote | null> {
+  if (!POLYGON_API_KEY) return null;
+  
+  try {
+    const response = await fetch(
+      `https://api.polygon.io/v2/snapshot/locale/us/markets/stocks/tickers/${symbol}?apiKey=${POLYGON_API_KEY}`
+    );
+    
+    if (!response.ok) {
+      return null;
+    }
+    
+    const data = await response.json();
+    
+    if (!data.ticker) {
+      return null;
+    }
+    
+    const ticker = data.ticker;
+    const day = ticker.day || {};
+    const prevDay = ticker.prevDay || {};
+    const change = (day.c || ticker.lastTrade?.p || 0) - (prevDay.c || 0);
+    
+    return {
+      symbol: symbol.toUpperCase(),
+      price: day.c || ticker.lastTrade?.p || prevDay.c || 0,
+      change: change,
+      changePercent: prevDay.c ? (change / prevDay.c) * 100 : 0,
+      volume: day.v || 0,
+      high: day.h || prevDay.h || 0,
+      low: day.l || prevDay.l || 0,
+      open: day.o || prevDay.o || 0,
+      previousClose: prevDay.c || 0,
+      timestamp: new Date().toISOString(),
+    };
+  } catch (error) {
+    console.error(`Failed to fetch snapshot from Polygon:`, error);
+    return null;
+  }
+}
+
 const STOCK_LISTS = {
   intraday: ["AAPL", "MSFT", "GOOGL", "NVDA", "TSLA", "META", "AMZN", "AMD", "NFLX", "CRM", 
     "ORCL", "INTC", "QCOM", "AVGO", "ADBE", "PYPL", "SQ", "SHOP", "ZM", "SNAP",
@@ -338,20 +422,29 @@ export async function registerRoutes(
     });
   });
 
-  app.get("/api/quote/:symbol", (req: Request, res: Response) => {
+  app.get("/api/quote/:symbol", async (req: Request, res: Response) => {
     const { symbol } = req.params;
-    const cacheKey = `quote:${symbol}`;
+    const upperSymbol = symbol.toUpperCase();
+    const cacheKey = `quote:${upperSymbol}`;
     
     let quote = getCached<Quote>(cacheKey, CACHE_TTL.quote);
     if (!quote) {
-      quote = generateQuote(symbol.toUpperCase());
+      if (POLYGON_API_KEY) {
+        quote = await fetchPolygonQuote(upperSymbol);
+        if (!quote) {
+          quote = await fetchPolygonSnapshot(upperSymbol);
+        }
+      }
+      if (!quote) {
+        quote = generateQuote(upperSymbol);
+      }
       setCache(cacheKey, quote);
     }
     
     res.json(quote);
   });
 
-  app.get("/api/quotes", (req: Request, res: Response) => {
+  app.get("/api/quotes", async (req: Request, res: Response) => {
     const symbols = (req.query.symbols as string || "").split(",").filter(Boolean);
     
     if (symbols.length === 0) {
@@ -359,16 +452,25 @@ export async function registerRoutes(
     }
 
     const quotesRecord: Record<string, Quote> = {};
-    symbols.forEach((symbol) => {
+    
+    await Promise.all(symbols.map(async (symbol) => {
       const upperSymbol = symbol.toUpperCase();
       const cacheKey = `quote:${upperSymbol}`;
       let quote = getCached<Quote>(cacheKey, CACHE_TTL.quote);
       if (!quote) {
-        quote = generateQuote(upperSymbol);
+        if (POLYGON_API_KEY) {
+          quote = await fetchPolygonQuote(upperSymbol);
+          if (!quote) {
+            quote = await fetchPolygonSnapshot(upperSymbol);
+          }
+        }
+        if (!quote) {
+          quote = generateQuote(upperSymbol);
+        }
         setCache(cacheKey, quote);
       }
       quotesRecord[upperSymbol] = quote;
-    });
+    }));
 
     res.json(quotesRecord);
   });
