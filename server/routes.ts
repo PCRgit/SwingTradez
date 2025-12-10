@@ -262,28 +262,6 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
-  app.post("/api/scan/:strategy", (req: Request, res: Response) => {
-    const strategy = req.params.strategy as StrategyType;
-    
-    if (!STOCK_LISTS[strategy]) {
-      return res.status(400).json({ error: "Invalid strategy" });
-    }
-
-    const stocks = STOCK_LISTS[strategy];
-    const numResults = Math.floor(Math.random() * 15) + 5;
-    const selectedStocks = stocks
-      .sort(() => Math.random() - 0.5)
-      .slice(0, numResults);
-
-    const results = selectedStocks.map((symbol) => generateScanResult(symbol, strategy));
-    
-    res.json({ 
-      results: results.sort((a, b) => b.riskReward - a.riskReward),
-      scannedCount: stocks.length,
-      timestamp: new Date().toISOString()
-    });
-  });
-
   app.post("/api/scan/eod", (_req: Request, res: Response) => {
     const allStocks = Array.from(new Set([
       ...STOCK_LISTS.intraday,
@@ -336,6 +314,28 @@ export async function registerRoutes(
     });
 
     res.json({ results });
+  });
+
+  app.post("/api/scan/:strategy", (req: Request, res: Response) => {
+    const strategy = req.params.strategy as StrategyType;
+    
+    if (!STOCK_LISTS[strategy]) {
+      return res.status(400).json({ error: "Invalid strategy" });
+    }
+
+    const stocks = STOCK_LISTS[strategy];
+    const numResults = Math.floor(Math.random() * 15) + 5;
+    const selectedStocks = stocks
+      .sort(() => Math.random() - 0.5)
+      .slice(0, numResults);
+
+    const results = selectedStocks.map((symbol) => generateScanResult(symbol, strategy));
+    
+    res.json({ 
+      results: results.sort((a, b) => b.riskReward - a.riskReward),
+      scannedCount: stocks.length,
+      timestamp: new Date().toISOString()
+    });
   });
 
   app.get("/api/quote/:symbol", (req: Request, res: Response) => {
