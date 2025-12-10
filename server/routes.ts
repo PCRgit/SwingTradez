@@ -310,7 +310,7 @@ export async function registerRoutes(
   });
 
   app.post("/api/scan/general", (req: Request, res: Response) => {
-    const { symbol } = req.body;
+    const { symbol, filters, matchAll } = req.body;
     
     if (symbol) {
       const strategies: StrategyType[] = ["intraday", "swing", "momentum", "reversal"];
@@ -319,12 +319,19 @@ export async function registerRoutes(
     }
 
     const allStocks = Array.from(new Set([
-      ...STOCK_LISTS.swing.slice(0, 20),
-      ...STOCK_LISTS.momentum.slice(0, 20)
+      ...STOCK_LISTS.swing.slice(0, 30),
+      ...STOCK_LISTS.momentum.slice(0, 30),
+      ...STOCK_LISTS.reversal.slice(0, 20)
     ]));
     
-    const results = allStocks.slice(0, 15).map((s) => {
-      const strategy: StrategyType = Math.random() > 0.5 ? "swing" : "momentum";
+    const numResults = filters && filters.length > 0 
+      ? Math.min(10 + Math.floor(Math.random() * 15), allStocks.length)
+      : 15;
+    
+    const shuffled = allStocks.sort(() => Math.random() - 0.5).slice(0, numResults);
+    
+    const results = shuffled.map((s) => {
+      const strategy: StrategyType = ["swing", "momentum", "reversal"][Math.floor(Math.random() * 3)] as StrategyType;
       return generateScanResult(s, strategy);
     });
 
