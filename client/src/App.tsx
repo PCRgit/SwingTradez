@@ -22,6 +22,7 @@ import { WhaleDetector } from "@/components/whale-detector";
 import { SmartAlerts } from "@/components/smart-alerts";
 import { BacktestPanel } from "@/components/backtest-panel";
 import { CustomScanner } from "@/components/custom-scanner";
+import { WatchlistPanel } from "@/components/watchlist-panel";
 
 function TradingPlatform() {
   const [activeTab, setActiveTab] = useState<TabType>("swing");
@@ -59,6 +60,8 @@ function TradingPlatform() {
         return <StrategyScanner strategy="reversal" />;
       case "settings":
         return <SettingsPanel />;
+      case "watchlist":
+        return <WatchlistPanel />;
       case "results":
         return <ResultsPanel />;
       case "research":

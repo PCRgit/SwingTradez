@@ -355,20 +355,22 @@ export async function registerRoutes(
     const symbols = (req.query.symbols as string || "").split(",").filter(Boolean);
     
     if (symbols.length === 0) {
-      return res.json([]);
+      return res.json({});
     }
 
-    const quotes = symbols.map((symbol) => {
-      const cacheKey = `quote:${symbol}`;
+    const quotesRecord: Record<string, Quote> = {};
+    symbols.forEach((symbol) => {
+      const upperSymbol = symbol.toUpperCase();
+      const cacheKey = `quote:${upperSymbol}`;
       let quote = getCached<Quote>(cacheKey, CACHE_TTL.quote);
       if (!quote) {
-        quote = generateQuote(symbol.toUpperCase());
+        quote = generateQuote(upperSymbol);
         setCache(cacheKey, quote);
       }
-      return quote;
+      quotesRecord[upperSymbol] = quote;
     });
 
-    res.json(quotes);
+    res.json(quotesRecord);
   });
 
   app.get("/api/technicals/:symbol", (req: Request, res: Response) => {

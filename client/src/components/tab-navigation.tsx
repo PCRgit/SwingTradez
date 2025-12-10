@@ -3,7 +3,7 @@ import { TAB_CONFIG, type TabType } from "@shared/schema";
 import { 
   Zap, TrendingUp, Rocket, RefreshCw, Settings, BarChart2, 
   Search, Calendar, Eye, Layers, Newspaper, LineChart, 
-  LayoutGrid, Fish, Bell, History, Sliders 
+  LayoutGrid, Fish, Bell, History, Sliders, Star 
 } from "lucide-react";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 
@@ -25,6 +25,7 @@ const iconMap = {
   Bell,
   History,
   Sliders,
+  Star,
 };
 
 interface TabNavigationProps {

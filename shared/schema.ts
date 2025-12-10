@@ -3,7 +3,7 @@ import { z } from "zod";
 export type StrategyType = "intraday" | "swing" | "momentum" | "reversal";
 export type Direction = "LONG" | "SHORT";
 export type Strength = "STRONG" | "MODERATE" | "WEAK";
-export type TabType = StrategyType | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom";
+export type TabType = StrategyType | "watchlist" | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom";
 
 export const scanResultSchema = z.object({
   id: z.string(),
@@ -251,6 +251,7 @@ export const TAB_CONFIG = [
   { id: "swing", label: "Swing", icon: "TrendingUp", isStrategy: true },
   { id: "momentum", label: "Momentum", icon: "Rocket", isStrategy: true },
   { id: "reversal", label: "Reversal", icon: "RefreshCw", isStrategy: true },
+  { id: "watchlist", label: "Watchlist", icon: "Star", isStrategy: false },
   { id: "settings", label: "Settings", icon: "Settings", isStrategy: false },
   { id: "results", label: "Results", icon: "BarChart2", isStrategy: false },
   { id: "research", label: "Research", icon: "Search", isStrategy: false },
@@ -265,6 +266,18 @@ export const TAB_CONFIG = [
   { id: "backtest", label: "Backtest", icon: "History", isStrategy: false },
   { id: "custom", label: "Custom Scanner", icon: "Sliders", isStrategy: false },
 ] as const;
+
+export interface WatchlistItem {
+  id: string;
+  symbol: string;
+  addedAt: string;
+  entryPrice?: number;
+  targetPrice?: number;
+  stopPrice?: number;
+  notes?: string;
+  strategy?: StrategyType;
+  alertEnabled: boolean;
+}
 
 export const users = {} as any;
 export const insertUserSchema = z.object({ username: z.string(), password: z.string() });
