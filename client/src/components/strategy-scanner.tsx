@@ -3,10 +3,13 @@ import { useMutation } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { type ScanResult, type StrategyType, STRATEGY_INFO } from "@shared/schema";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { ResultsGrid } from "./results-grid";
 import { TradeDetailModal } from "./trade-detail-modal";
-import { Play, Clock, Target, BarChart3 } from "lucide-react";
+import { Play, Clock, Target, BarChart3, Filter, Database } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
@@ -17,20 +20,31 @@ interface StrategyScannerProps {
 export function StrategyScanner({ strategy }: StrategyScannerProps) {
   const [results, setResults] = useState<ScanResult[]>([]);
   const [selectedResult, setSelectedResult] = useState<ScanResult | null>(null);
+  const [minPrice, setMinPrice] = useState<string>("");
+  const [maxPrice, setMaxPrice] = useState<string>("");
+  const [dataSource, setDataSource] = useState<string>("");
   const { toast } = useToast();
 
   const info = STRATEGY_INFO[strategy];
 
   const scanMutation = useMutation({
     mutationFn: async () => {
-      const response = await apiRequest("POST", `/api/scan/${strategy}`);
+      const body: { minPrice?: number; maxPrice?: number } = {};
+      if (minPrice && !isNaN(parseFloat(minPrice))) {
+        body.minPrice = parseFloat(minPrice);
+      }
+      if (maxPrice && !isNaN(parseFloat(maxPrice))) {
+        body.maxPrice = parseFloat(maxPrice);
+      }
+      const response = await apiRequest("POST", `/api/scan/${strategy}`, body);
       return response.json();
     },
     onSuccess: (data) => {
       setResults(data.results || []);
+      setDataSource(data.dataSource || "");
       toast({
         title: "Scan Complete",
-        description: `Found ${data.results?.length || 0} trading opportunities`,
+        description: `Found ${data.results?.length || 0} opportunities (${data.dataSource || "real-time"})`,
       });
     },
     onError: (error) => {
@@ -93,29 +107,63 @@ export function StrategyScanner({ strategy }: StrategyScannerProps) {
               <span className="text-sm font-normal text-muted-foreground">
                 ({info.stocks} stocks)
               </span>
+              {dataSource && (
+                <Badge variant="outline" className="ml-2 text-xs">
+                  <Database className="w-3 h-3 mr-1" />
+                  {dataSource}
+                </Badge>
+              )}
             </h2>
             <p className="text-sm text-muted-foreground mt-0.5">{info.description}</p>
           </div>
 
-          <Button
-            size="lg"
-            className={cn("px-6", strategyButtonColors[strategy], "no-default-hover-elevate no-default-active-elevate")}
-            onClick={() => scanMutation.mutate()}
-            disabled={scanMutation.isPending}
-            data-testid={`button-scan-${strategy}`}
-          >
-            {scanMutation.isPending ? (
-              <>
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                Scanning...
-              </>
-            ) : (
-              <>
-                <Play className="w-4 h-4 mr-2" />
-                Scan Setups
-              </>
-            )}
-          </Button>
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2 bg-muted/50 rounded-md px-3 py-1.5">
+              <Filter className="w-4 h-4 text-muted-foreground" />
+              <Label htmlFor={`min-price-${strategy}`} className="text-xs text-muted-foreground whitespace-nowrap">
+                Price:
+              </Label>
+              <Input
+                id={`min-price-${strategy}`}
+                type="number"
+                placeholder="Min"
+                value={minPrice}
+                onChange={(e) => setMinPrice(e.target.value)}
+                className="w-20 h-7 text-sm font-mono"
+                data-testid={`input-min-price-${strategy}`}
+              />
+              <span className="text-muted-foreground">-</span>
+              <Input
+                id={`max-price-${strategy}`}
+                type="number"
+                placeholder="Max"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+                className="w-20 h-7 text-sm font-mono"
+                data-testid={`input-max-price-${strategy}`}
+              />
+            </div>
+            
+            <Button
+              size="lg"
+              className={cn("px-6", strategyButtonColors[strategy], "no-default-hover-elevate no-default-active-elevate")}
+              onClick={() => scanMutation.mutate()}
+              disabled={scanMutation.isPending}
+              data-testid={`button-scan-${strategy}`}
+            >
+              {scanMutation.isPending ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                  Scanning...
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4 mr-2" />
+                  Scan Setups
+                </>
+              )}
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">

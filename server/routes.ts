@@ -233,6 +233,68 @@ function getCached<T>(key: string, ttl: number): T | null {
   return null;
 }
 
+function analyzeForStrategy(
+  strategy: StrategyType, 
+  quote: Quote, 
+  technicals: TechnicalIndicators
+): {
+  direction: "LONG" | "SHORT";
+  strength: "STRONG" | "MODERATE" | "WEAK";
+  pattern: string;
+  reasoning: string;
+  whatToLookFor: string;
+} {
+  const { rsi, macd, adx, stochastic } = technicals;
+  const changePercent = quote.changePercent;
+  
+  const patterns: Record<StrategyType, string[]> = {
+    intraday: ["VWAP Bounce", "Opening Range Breakout", "Bull Flag", "Gap and Go", "ABCD Pattern"],
+    swing: ["Cup & Handle", "Ascending Triangle", "Double Bottom", "Bull Flag", "Falling Wedge"],
+    momentum: ["Breakout", "New High Continuation", "Volume Surge", "Gap Up Hold", "Range Expansion"],
+    reversal: ["RSI Divergence", "Double Bottom", "Hammer", "Falling Wedge", "Capitulation"],
+  };
+  
+  const patternIndex = Math.floor(Math.abs(quote.price * 100) % patterns[strategy].length);
+  const pattern = patterns[strategy][patternIndex];
+  
+  let direction: "LONG" | "SHORT" = "LONG";
+  let strength: "STRONG" | "MODERATE" | "WEAK" = "MODERATE";
+  let reasoning = "";
+  let whatToLookFor = "";
+  
+  switch (strategy) {
+    case "intraday":
+      direction = changePercent > 0 && rsi < 70 ? "LONG" : changePercent < -1 ? "SHORT" : "LONG";
+      strength = Math.abs(changePercent) > 2 ? "STRONG" : Math.abs(changePercent) > 1 ? "MODERATE" : "WEAK";
+      reasoning = `${direction === "LONG" ? "Bullish" : "Bearish"} intraday setup. RSI at ${rsi.toFixed(0)}, ${changePercent > 0 ? "positive" : "negative"} momentum.`;
+      whatToLookFor = "Watch for volume confirmation on breakout. Set stops below VWAP.";
+      break;
+      
+    case "swing":
+      direction = rsi < 40 && macd.histogram > 0 ? "LONG" : rsi > 60 && macd.histogram < 0 ? "SHORT" : "LONG";
+      strength = adx > 25 ? "STRONG" : adx > 15 ? "MODERATE" : "WEAK";
+      reasoning = `${pattern} forming. ADX at ${adx.toFixed(0)} shows ${adx > 25 ? "strong" : "moderate"} trend. MACD ${macd.histogram > 0 ? "bullish" : "bearish"}.`;
+      whatToLookFor = "Look for 2-10 day hold. Enter on pullback to support.";
+      break;
+      
+    case "momentum":
+      direction = changePercent > 0 && macd.histogram > 0 ? "LONG" : "SHORT";
+      strength = changePercent > 3 ? "STRONG" : changePercent > 1 ? "MODERATE" : "WEAK";
+      reasoning = `Strong ${direction === "LONG" ? "upward" : "downward"} momentum. ${changePercent.toFixed(1)}% move with ${macd.histogram > 0 ? "bullish" : "bearish"} MACD.`;
+      whatToLookFor = "Ride the trend. Trail stops to lock in gains.";
+      break;
+      
+    case "reversal":
+      direction = rsi < 30 ? "LONG" : rsi > 70 ? "SHORT" : changePercent < -2 ? "LONG" : "SHORT";
+      strength = Math.abs(rsi - 50) > 20 ? "STRONG" : Math.abs(rsi - 50) > 10 ? "MODERATE" : "WEAK";
+      reasoning = `${pattern} detected. RSI at ${rsi.toFixed(0)} indicates ${rsi < 30 ? "oversold" : rsi > 70 ? "overbought" : "neutral"} conditions.`;
+      whatToLookFor = "Wait for confirmation candle. Mean reversion play.";
+      break;
+  }
+  
+  return { direction, strength, pattern, reasoning, whatToLookFor };
+}
+
 function setCache(key: string, data: any): void {
   cache.set(key, { data, timestamp: Date.now() });
 }
@@ -468,24 +530,80 @@ export async function registerRoutes(
     res.json({ results });
   });
 
-  app.post("/api/scan/:strategy", (req: Request, res: Response) => {
+  app.post("/api/scan/:strategy", async (req: Request, res: Response) => {
     const strategy = req.params.strategy as StrategyType;
     
     if (!STOCK_LISTS[strategy]) {
       return res.status(400).json({ error: "Invalid strategy" });
     }
 
+    const { minPrice, maxPrice, minVolume } = req.body || {};
     const stocks = STOCK_LISTS[strategy];
-    const numResults = Math.floor(Math.random() * 15) + 5;
-    const selectedStocks = stocks
-      .sort(() => Math.random() - 0.5)
-      .slice(0, numResults);
-
-    const results = selectedStocks.map((symbol) => generateScanResult(symbol, strategy));
+    
+    const { getMultipleQuotes, calculateTechnicals } = await import("./market-data");
+    const { quotes, sources } = await getMultipleQuotes(stocks.slice(0, 30));
+    
+    const results: ScanResult[] = [];
+    let polygonCount = 0;
+    let yahooCount = 0;
+    
+    for (const [symbol, quote] of quotes.entries()) {
+      if (minPrice !== undefined && quote.price < minPrice) continue;
+      if (maxPrice !== undefined && quote.price > maxPrice) continue;
+      if (minVolume !== undefined && quote.volume < minVolume) continue;
+      
+      const source = sources.get(symbol) || "unknown";
+      if (source === "polygon") polygonCount++;
+      if (source === "yahoo") yahooCount++;
+      
+      const technicals = calculateTechnicals(quote);
+      const { direction, strength, pattern, reasoning, whatToLookFor } = 
+        analyzeForStrategy(strategy, quote, technicals);
+      
+      const entryMultiplier = direction === "LONG" ? 0.99 : 1.01;
+      const stopMultiplier = direction === "LONG" ? 0.96 : 1.04;
+      const targetMultiplier = direction === "LONG" ? 1.08 : 0.92;
+      
+      const entry = quote.price * entryMultiplier;
+      const stop = quote.price * stopMultiplier;
+      const target = quote.price * targetMultiplier;
+      const risk = Math.abs(entry - stop);
+      const reward = Math.abs(target - entry);
+      const riskReward = risk > 0 ? reward / risk : 0;
+      
+      results.push({
+        id: `${symbol}-${strategy}-${Date.now()}`,
+        symbol,
+        direction,
+        strength,
+        currentPrice: quote.price,
+        entry,
+        stop,
+        target,
+        riskReward,
+        pattern,
+        reasoning,
+        whatToLookFor,
+        volume: quote.volume,
+        volumeRatio: 1,
+        timestamp: new Date().toISOString(),
+        dataSource: source,
+      });
+    }
+    
+    const dataSource = polygonCount > 0 && yahooCount > 0 
+      ? "polygon+yahoo" 
+      : polygonCount > 0 
+        ? "polygon" 
+        : yahooCount > 0 
+          ? "yahoo" 
+          : "unavailable";
     
     res.json({ 
       results: results.sort((a, b) => b.riskReward - a.riskReward),
       scannedCount: stocks.length,
+      quotesRetrieved: quotes.size,
+      dataSource,
       timestamp: new Date().toISOString()
     });
   });

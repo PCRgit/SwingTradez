@@ -21,9 +21,18 @@ export const scanResultSchema = z.object({
   volume: z.number().optional(),
   volumeRatio: z.number().optional(),
   timestamp: z.string(),
+  dataSource: z.string().optional(),
 });
 
 export type ScanResult = z.infer<typeof scanResultSchema>;
+
+export const scanFiltersSchema = z.object({
+  minPrice: z.number().min(0).optional(),
+  maxPrice: z.number().min(0).optional(),
+  minVolume: z.number().min(0).optional(),
+});
+
+export type ScanFilters = z.infer<typeof scanFiltersSchema>;
 
 export const technicalIndicatorsSchema = z.object({
   symbol: z.string(),
