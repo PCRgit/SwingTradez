@@ -4,39 +4,43 @@
 A professional web-based swing trading analysis platform that scans stocks in real-time, provides trade setups with entry/exit points, and offers multi-timeframe technical analysis.
 
 ## Current State
-- **Status**: MVP Complete
+- **Status**: Full Feature Build Complete
 - **Last Updated**: December 10, 2025
 
 ## Project Architecture
 
 ### Tech Stack
 - **Frontend**: React 18+ with TypeScript, Tailwind CSS, shadcn/ui components
-- **Backend**: Node.js with Express.js
-- **Data Visualization**: TradingView Lightweight Charts (embedded)
+- **Backend**: Node.js with Express.js, WebSocket server
+- **Data Visualization**: TradingView Lightweight Charts, Recharts (charts/equity curves)
 - **State Management**: TanStack React Query
 - **Routing**: Wouter
+- **Real-time**: WebSocket streaming for live prices
 
 ### Directory Structure
 ```
 ├── client/src/
 │   ├── components/       # All React components
 │   │   ├── header.tsx           # App header with connection status
-│   │   ├── tab-navigation.tsx   # 17-tab navigation system
+│   │   ├── tab-navigation.tsx   # 18-tab navigation system
 │   │   ├── strategy-scanner.tsx # Strategy-specific scanner UI
 │   │   ├── results-grid.tsx     # 10-column sortable results table
 │   │   ├── trade-detail-modal.tsx
 │   │   ├── settings-panel.tsx
-│   │   ├── price-monitor.tsx
-│   │   ├── options-panel.tsx
+│   │   ├── price-monitor.tsx    # Real-time WebSocket price streaming
+│   │   ├── options-panel.tsx    # Strategy builder with Greeks & P&L
 │   │   ├── multi-timeframe.tsx
-│   │   ├── news-panel.tsx
+│   │   ├── news-panel.tsx       # Sentiment analysis + Earnings calendar
 │   │   ├── tradingview-chart.tsx
 │   │   ├── whale-detector.tsx
 │   │   ├── smart-alerts.tsx
-│   │   ├── backtest-panel.tsx
-│   │   ├── custom-scanner.tsx
+│   │   ├── backtest-panel.tsx   # Equity curves + performance metrics
+│   │   ├── custom-scanner.tsx   # Save/load templates
+│   │   ├── watchlist-panel.tsx  # Persistent watchlist with alerts
 │   │   ├── eod-analysis.tsx
 │   │   └── results-panel.tsx
+│   ├── hooks/
+│   │   └── use-price-stream.ts  # WebSocket price streaming hook
 │   ├── lib/
 │   │   ├── theme.tsx     # Dark/light mode provider
 │   │   ├── utils.ts
@@ -44,6 +48,7 @@ A professional web-based swing trading analysis platform that scans stocks in re
 │   └── App.tsx           # Main app with all routing
 ├── server/
 │   ├── routes.ts         # All API endpoints
+│   ├── websocket.ts      # WebSocket server for streaming
 │   └── storage.ts        # In-memory storage (minimal)
 └── shared/
     └── schema.ts         # All TypeScript types and Zod schemas
@@ -56,17 +61,29 @@ A professional web-based swing trading analysis platform that scans stocks in re
    - Momentum (Blue) - 120 stocks, 1-4 week holds
    - Reversal (Purple) - 135 stocks, mean reversion
 
-2. **17-Tab Navigation**:
-   - 4 Strategy tabs + 13 Analysis tabs
+2. **18-Tab Navigation**:
+   - 4 Strategy tabs + 14 Analysis tabs
    - Settings, Results, Research, EOD Analysis, Price Monitor
    - Options, News, TradingView Charts, Multi-Timeframe
-   - Whale Detector, Smart Alerts, Backtest, Custom Scanner
+   - Whale Detector, Smart Alerts, Backtest, Custom Scanner, Watchlist
 
 3. **Results Grid**: 10 sortable columns with Symbol, Direction, Strength, Price, Entry, Stop, Target, R:R, Pattern, Reasoning
 
 4. **Technical Indicators**: RSI, MACD, Stochastic, ADX, EMA (9/20/50/200), Bollinger Bands, ATR, VWAP, OBV
 
 5. **Dark Mode**: Full dark/light theme support
+
+6. **WebSocket Streaming**: Real-time price updates via /ws/prices endpoint
+
+7. **Advanced Backtesting**: Equity curve charts, trade-by-trade history, Sharpe/Sortino/Calmar ratios, max drawdown, win rate
+
+8. **Custom Scanner**: Save/load filter templates to localStorage, AND/OR logic, user-defined indicator conditions
+
+9. **News & Earnings**: Sentiment scoring with percentage breakdown, earnings calendar with surprise history
+
+10. **Watchlist Management**: localStorage persistence, editable target/stop prices, price alert notifications
+
+11. **Options Strategy Analyzer**: Preset strategies (Iron Condor, Butterfly, Straddle, etc.), Greeks aggregation, interactive P&L payoff chart
 
 ### API Endpoints
 - `POST /api/scan/:strategy` - Run strategy scanner
