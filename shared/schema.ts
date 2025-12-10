@@ -3,7 +3,7 @@ import { z } from "zod";
 export type StrategyType = "intraday" | "swing" | "momentum" | "reversal";
 export type Direction = "LONG" | "SHORT";
 export type Strength = "STRONG" | "MODERATE" | "WEAK";
-export type TabType = StrategyType | "watchlist" | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom";
+export type TabType = "dashboard" | StrategyType | "watchlist" | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom";
 
 export const scanResultSchema = z.object({
   id: z.string(),
@@ -247,6 +247,7 @@ export const STRATEGY_INFO = {
 } as const;
 
 export const TAB_CONFIG = [
+  { id: "dashboard", label: "Dashboard", icon: "Home", isStrategy: false },
   { id: "intraday", label: "Intraday", icon: "Zap", isStrategy: true },
   { id: "swing", label: "Swing", icon: "TrendingUp", isStrategy: true },
   { id: "momentum", label: "Momentum", icon: "Rocket", isStrategy: true },

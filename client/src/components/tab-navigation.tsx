@@ -1,13 +1,14 @@
 import { cn } from "@/lib/utils";
 import { TAB_CONFIG, type TabType } from "@shared/schema";
 import { 
-  Zap, TrendingUp, Rocket, RefreshCw, Settings, BarChart2, 
+  Home, Zap, TrendingUp, Rocket, RefreshCw, Settings, BarChart2, 
   Search, Calendar, Eye, Layers, Newspaper, LineChart, 
   LayoutGrid, Fish, Bell, History, Sliders, Star 
 } from "lucide-react";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 
 const iconMap = {
+  Home,
   Zap,
   TrendingUp,
   Rocket,
@@ -52,10 +53,10 @@ export function TabNavigation({ activeTab, onTabChange }: TabNavigationProps) {
 
             return (
               <div key={tab.id} className="flex items-center">
-                {isStrategy && index === 4 && (
+                {index === 1 && (
                   <div className="w-px h-6 bg-border mx-2" />
                 )}
-                {!isStrategy && index === 4 && (
+                {index === 5 && (
                   <div className="w-px h-6 bg-border mx-2" />
                 )}
                 <button

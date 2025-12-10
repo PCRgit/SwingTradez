@@ -8,6 +8,7 @@ import { type TabType } from "@shared/schema";
 
 import { Header } from "@/components/header";
 import { TabNavigation } from "@/components/tab-navigation";
+import { Dashboard } from "@/components/dashboard";
 import { StrategyScanner } from "@/components/strategy-scanner";
 import { SettingsPanel } from "@/components/settings-panel";
 import { ResultsPanel } from "@/components/results-panel";
@@ -25,7 +26,7 @@ import { CustomScanner } from "@/components/custom-scanner";
 import { WatchlistPanel } from "@/components/watchlist-panel";
 
 function TradingPlatform() {
-  const [activeTab, setActiveTab] = useState<TabType>("swing");
+  const [activeTab, setActiveTab] = useState<TabType>("dashboard");
   const [isConnected, setIsConnected] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
@@ -50,6 +51,8 @@ function TradingPlatform() {
 
   const renderTabContent = () => {
     switch (activeTab) {
+      case "dashboard":
+        return <Dashboard />;
       case "intraday":
         return <StrategyScanner strategy="intraday" />;
       case "swing":
@@ -87,7 +90,7 @@ function TradingPlatform() {
       case "custom":
         return <CustomScanner />;
       default:
-        return <StrategyScanner strategy="swing" />;
+        return <Dashboard />;
     }
   };
 

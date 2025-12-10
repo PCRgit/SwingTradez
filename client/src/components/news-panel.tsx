@@ -78,10 +78,17 @@ export function NewsPanel() {
   const [searchInput, setSearchInput] = useState("");
   const [earningsData] = useState<EarningsEvent[]>(generateEarningsData);
 
-  const { data: news, isLoading } = useQuery<NewsItem[]>({
+  const { data: symbolNews, isLoading: symbolLoading } = useQuery<NewsItem[]>({
     queryKey: ["/api/news", symbol],
     enabled: symbol.length > 0,
   });
+
+  const { data: marketNews, isLoading: marketLoading } = useQuery<NewsItem[]>({
+    queryKey: ["/api/news/market"],
+  });
+
+  const news = symbol.length > 0 ? symbolNews : marketNews;
+  const isLoading = symbol.length > 0 ? symbolLoading : marketLoading;
 
   const handleSearch = () => {
     setSymbol(searchInput.toUpperCase().trim());
@@ -112,11 +119,11 @@ export function NewsPanel() {
   const sentimentScore = (sentiment: "positive" | "negative" | "neutral") => {
     switch (sentiment) {
       case "positive":
-        return 70 + Math.random() * 25;
+        return 80;
       case "negative":
-        return 5 + Math.random() * 25;
+        return 20;
       default:
-        return 35 + Math.random() * 20;
+        return 50;
     }
   };
 
@@ -183,13 +190,7 @@ export function NewsPanel() {
         </TabsList>
 
         <TabsContent value="news">
-          {!symbol ? (
-            <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
-              <Calendar className="w-12 h-12 mb-4 opacity-50" />
-              <p className="text-lg">Enter a symbol to view news</p>
-              <p className="text-sm mt-1">Get real-time news with AI sentiment analysis</p>
-            </div>
-          ) : isLoading ? (
+          {isLoading ? (
             <div className="flex items-center justify-center h-64">
               <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
@@ -328,7 +329,8 @@ export function NewsPanel() {
           ) : (
             <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
               <AlertCircle className="w-12 h-12 mb-4 opacity-50" />
-              <p>No news found for {symbol}</p>
+              <p>{symbol ? `No news found for ${symbol}` : "No market news available"}</p>
+              <p className="text-sm mt-1">Check back later for updates</p>
             </div>
           )}
         </TabsContent>

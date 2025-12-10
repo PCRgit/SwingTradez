@@ -22,7 +22,8 @@ A professional web-based swing trading analysis platform that scans stocks in re
 ├── client/src/
 │   ├── components/       # All React components
 │   │   ├── header.tsx           # App header with connection status
-│   │   ├── tab-navigation.tsx   # 18-tab navigation system
+│   │   ├── tab-navigation.tsx   # 19-tab navigation system
+│   │   ├── dashboard.tsx        # Home dashboard with recommendations
 │   │   ├── strategy-scanner.tsx # Strategy-specific scanner UI
 │   │   ├── results-grid.tsx     # 10-column sortable results table
 │   │   ├── trade-detail-modal.tsx
@@ -61,8 +62,9 @@ A professional web-based swing trading analysis platform that scans stocks in re
    - Momentum (Blue) - 120 stocks, 1-4 week holds
    - Reversal (Purple) - 135 stocks, mean reversion
 
-2. **18-Tab Navigation**:
-   - 4 Strategy tabs + 14 Analysis tabs
+2. **19-Tab Navigation**:
+   - Dashboard (Home) + 4 Strategy tabs + 14 Analysis tabs
+   - Dashboard: Trade recommendations, market sentiment, market news
    - Settings, Results, Research, EOD Analysis, Price Monitor
    - Options, News, TradingView Charts, Multi-Timeframe
    - Whale Detector, Smart Alerts, Backtest, Custom Scanner, Watchlist
@@ -86,16 +88,18 @@ A professional web-based swing trading analysis platform that scans stocks in re
 11. **Options Strategy Analyzer**: Preset strategies (Iron Condor, Butterfly, Straddle, etc.), Greeks aggregation, interactive P&L payoff chart
 
 ### API Endpoints
+- `GET /api/dashboard/recommendations` - Dashboard trade recommendations with real-time data
 - `POST /api/scan/:strategy` - Run strategy scanner
 - `POST /api/scan/eod` - End of day analysis
 - `POST /api/scan/general` - General multi-strategy scan
-- `GET /api/quote/:symbol` - Get stock quote
-- `GET /api/quotes?symbols=` - Get multiple quotes
+- `GET /api/quote/:symbol` - Get stock quote (Polygon.io with fallback)
+- `GET /api/quotes?symbols=` - Get multiple quotes (Polygon.io with fallback)
 - `GET /api/technicals/:symbol` - Technical indicators
 - `GET /api/options/chain/:symbol` - Options chain with Greeks
 - `GET /api/options/unusual/:symbol` - Unusual options activity
 - `GET /api/mtf/:symbol` - Multi-timeframe analysis
-- `GET /api/news/:symbol` - News with sentiment
+- `GET /api/news/:symbol` - News with sentiment (Polygon.io)
+- `GET /api/news/market` - Market-wide news (Polygon.io)
 - `GET /api/whale/orders` - Large institutional orders
 - `POST /api/backtest` - Historical backtesting
 
@@ -106,8 +110,17 @@ A professional web-based swing trading analysis platform that scans stocks in re
 - Dark mode preferred for trading
 
 ## Recent Changes
+- December 10, 2025: Dashboard & Polygon.io Integration
+  - Added Dashboard as home page (19 tabs total)
+  - Dashboard shows trade recommendations with entry/stop/target/R:R
+  - Real-time market sentiment indicator (bullish/bearish)
+  - Market-moving news with clickable article links
+  - Polygon.io API integration for quotes and news
+  - News panel now shows market news by default
+  - API key stored securely as POLYGON_API_KEY secret
+
 - December 10, 2025: Initial MVP build
-  - Complete 17-tab navigation system
+  - Complete 18-tab navigation system
   - All 4 strategy scanners implemented
   - Full backend API with simulated market data
   - Dark/light mode toggle
@@ -118,7 +131,8 @@ A professional web-based swing trading analysis platform that scans stocks in re
   - Custom scanner builder
 
 ## Development Notes
-- No database required (per spec) - all data is real-time/in-memory
-- API keys stored in localStorage (encrypted in production)
-- Ready for Polygon.io integration when API key provided
-- Rate limiting: 100 req/min per IP, 10 scans/hour per user
+- No database required (per spec) - all data from Polygon.io API
+- POLYGON_API_KEY stored as Replit secret (not in code/localStorage)
+- Polygon.io integration active for quotes, news, and market data
+- Fallback to simulated data when API rate limited
+- Rate limiting: Polygon.io free tier has 5 req/min limit
