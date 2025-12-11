@@ -127,6 +127,15 @@ A professional web-based swing trading analysis platform that scans stocks in re
 - Dark mode preferred for trading
 
 ## Recent Changes
+- December 11, 2025: Compact Horizontal Tabs & Track Trade Button
+  - Redesigned tab navigation with compact flex-wrap layout (icons + labels)
+  - All 19+ tabs visible without scrolling, wraps to 2 rows on smaller screens
+  - Added "Track" button to every scan result row in results-grid.tsx
+  - Clicking Track creates a paper trade from the scan result
+  - Tracked trades automatically appear in Track Record tab
+  - Toast notifications confirm successful trade tracking
+  - Removed Reasoning column to make room for Track button
+
 - December 11, 2025: Authentication & Proven Track Record
   - Implemented Replit Auth with Google, GitHub, and Apple OAuth login
   - Added login page with feature highlights and secure OAuth authentication
