@@ -26,6 +26,7 @@ export interface IStorage {
     profitFactor: number;
     totalPnl: number;
     avgRR: number;
+    sharpeRatio: number;
   }>;
 }
 
@@ -86,6 +87,7 @@ export class DatabaseStorage implements IStorage {
     profitFactor: number;
     totalPnl: number;
     avgRR: number;
+    sharpeRatio: number;
   }> {
     const closedTrades = await db
       .select()
@@ -105,6 +107,14 @@ export class DatabaseStorage implements IStorage {
       ? closedTrades.reduce((sum, t) => sum + (t.actualRR || 0), 0) / closedTrades.length
       : 0;
 
+    const returns = closedTrades.map(t => t.pnlPercent || 0);
+    const avgReturn = returns.length > 0 ? returns.reduce((a, b) => a + b, 0) / returns.length : 0;
+    const variance = returns.length > 0
+      ? returns.reduce((sum, r) => sum + Math.pow(r - avgReturn, 2), 0) / returns.length
+      : 0;
+    const stdDev = Math.sqrt(variance);
+    const sharpeRatio = stdDev > 0 ? (avgReturn / stdDev) * Math.sqrt(252) : 0;
+
     return {
       totalTrades: closedTrades.length,
       winners: winners.length,
@@ -115,6 +125,7 @@ export class DatabaseStorage implements IStorage {
       profitFactor: totalLosses > 0 ? totalWins / totalLosses : totalWins > 0 ? Infinity : 0,
       totalPnl: totalWins - totalLosses,
       avgRR,
+      sharpeRatio: Number.isFinite(sharpeRatio) ? parseFloat(sharpeRatio.toFixed(2)) : 0,
     };
   }
 }

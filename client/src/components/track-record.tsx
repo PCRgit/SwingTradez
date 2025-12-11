@@ -16,7 +16,8 @@ import {
   Clock,
   DollarSign,
   Percent,
-  Activity
+  Activity,
+  BarChart2
 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { PaperTrade } from "@shared/schema";
@@ -31,6 +32,7 @@ interface PerformanceStats {
   profitFactor: number;
   totalPnl: number;
   avgRR: number;
+  sharpeRatio: number;
 }
 
 export function TrackRecord() {
@@ -198,6 +200,20 @@ export function TrackRecord() {
           <CardContent>
             <div className={`text-2xl font-bold font-mono ${(performance?.profitFactor || 0) >= 1 ? "text-green-500" : "text-red-500"}`} data-testid="text-profit-factor">
               {(performance?.profitFactor || 0).toFixed(2)}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <BarChart2 className="w-4 h-4" />
+              Sharpe Ratio
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className={`text-2xl font-bold font-mono ${(performance?.sharpeRatio || 0) >= 1 ? "text-green-500" : (performance?.sharpeRatio || 0) >= 0 ? "text-yellow-500" : "text-red-500"}`} data-testid="text-sharpe-ratio">
+              {(performance?.sharpeRatio || 0).toFixed(2)}
             </div>
           </CardContent>
         </Card>

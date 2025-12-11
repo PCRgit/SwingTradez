@@ -1394,7 +1394,7 @@ export async function registerRoutes(
     res.json(result);
   });
 
-  app.get("/api/paper-trades", async (_req: Request, res: Response) => {
+  app.get("/api/paper-trades", isAuthenticated, async (_req: Request, res: Response) => {
     try {
       const trades = await storage.getPaperTrades();
       res.json(trades);
@@ -1404,7 +1404,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/paper-trades/open", async (_req: Request, res: Response) => {
+  app.get("/api/paper-trades/open", isAuthenticated, async (_req: Request, res: Response) => {
     try {
       const trades = await storage.getPaperTradesByStatus("open");
       res.json(trades);
@@ -1414,7 +1414,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/paper-trades", async (req: Request, res: Response) => {
+  app.post("/api/paper-trades", isAuthenticated, async (req: Request, res: Response) => {
     try {
       const trade = await storage.createPaperTrade(req.body);
       res.json(trade);
@@ -1424,7 +1424,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/paper-trades/:id", async (req: Request, res: Response) => {
+  app.patch("/api/paper-trades/:id", isAuthenticated, async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
       const trade = await storage.updatePaperTrade(id, req.body);
@@ -1438,7 +1438,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/performance", async (_req: Request, res: Response) => {
+  app.get("/api/performance", isAuthenticated, async (_req: Request, res: Response) => {
     try {
       const stats = await storage.getPerformanceStats();
       res.json(stats);
@@ -1448,7 +1448,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/paper-trades/evaluate", async (_req: Request, res: Response) => {
+  app.post("/api/paper-trades/evaluate", isAuthenticated, async (_req: Request, res: Response) => {
     const { getMultipleQuotes } = await import("./market-data");
     
     try {
