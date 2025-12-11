@@ -1,6 +1,16 @@
-import { Moon, Sun, Settings, Wifi, WifiOff } from "lucide-react";
+import { Moon, Sun, Settings, Wifi, WifiOff, LogOut, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/lib/theme";
+import { useQuery } from "@tanstack/react-query";
+import { type User as UserType } from "@shared/schema";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface HeaderProps {
   isConnected: boolean;
@@ -9,6 +19,15 @@ interface HeaderProps {
 
 export function Header({ isConnected, onSettingsClick }: HeaderProps) {
   const { theme, toggleTheme } = useTheme();
+
+  const { data: user } = useQuery<UserType | null>({
+    queryKey: ["/api/auth/user"],
+    staleTime: Infinity,
+  });
+
+  const handleLogout = () => {
+    window.location.href = "/api/logout";
+  };
 
   return (
     <header className="h-16 border-b border-border bg-card flex items-center justify-between px-4 md:px-6 lg:px-8 sticky top-0 z-50">
@@ -63,6 +82,36 @@ export function Header({ isConnected, onSettingsClick }: HeaderProps) {
         >
           <Settings className="w-4 h-4" />
         </Button>
+
+        {user && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" data-testid="button-user-menu">
+                <Avatar className="w-7 h-7">
+                  <AvatarImage src={user.profileImageUrl || undefined} alt={user.firstName || "User"} />
+                  <AvatarFallback>
+                    {user.firstName?.[0] || user.email?.[0]?.toUpperCase() || <User className="w-4 h-4" />}
+                  </AvatarFallback>
+                </Avatar>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <div className="px-2 py-1.5">
+                <p className="text-sm font-medium">
+                  {user.firstName ? `${user.firstName} ${user.lastName || ""}`.trim() : "User"}
+                </p>
+                {user.email && (
+                  <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                )}
+              </div>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={handleLogout} data-testid="button-logout">
+                <LogOut className="w-4 h-4 mr-2" />
+                Sign Out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </header>
   );

@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme";
-import { type TabType } from "@shared/schema";
+import { type TabType, type User } from "@shared/schema";
 
 import { Header } from "@/components/header";
 import { MarketStatusBar } from "@/components/market-status-bar";
@@ -26,6 +26,16 @@ import { BacktestPanel } from "@/components/backtest-panel";
 import { CustomScanner } from "@/components/custom-scanner";
 import { WatchlistPanel } from "@/components/watchlist-panel";
 import { TrackRecord } from "@/components/track-record";
+import { LoginPage } from "@/components/login-page";
+
+function useAuth() {
+  const { data: user, isLoading, error } = useQuery<User | null>({
+    queryKey: ["/api/auth/user"],
+    retry: false,
+    staleTime: Infinity,
+  });
+  return { user: user ?? null, isLoading, isAuthenticated: !!user };
+}
 
 function TradingPlatform() {
   const [activeTab, setActiveTab] = useState<TabType>("dashboard");
@@ -110,12 +120,33 @@ function TradingPlatform() {
   );
 }
 
+function AppContent() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4" />
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginPage />;
+  }
+
+  return <TradingPlatform />;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <TooltipProvider>
-          <TradingPlatform />
+          <AppContent />
           <Toaster />
         </TooltipProvider>
       </ThemeProvider>
