@@ -44,9 +44,16 @@ export function WatchlistPanel() {
   const symbols = watchlist.map(w => w.symbol).join(",");
   
   const { data: quotes, refetch: refetchQuotes } = useQuery<Record<string, Quote>>({
-    queryKey: ["/api/quotes", symbols],
+    queryKey: ["/api/quotes", { symbols }],
+    queryFn: async () => {
+      if (!symbols) return {};
+      const response = await fetch(`/api/quotes?symbols=${encodeURIComponent(symbols)}`);
+      if (!response.ok) throw new Error("Failed to fetch quotes");
+      return response.json();
+    },
     enabled: symbols.length > 0,
     refetchInterval: 15000,
+    staleTime: 0,
   });
 
   useEffect(() => {

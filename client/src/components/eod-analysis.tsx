@@ -20,8 +20,12 @@ interface NextDaySummary {
     direction: string;
     pattern: string;
     riskReward: number;
+    reasoning?: string;
+    whatToLookFor?: string;
   }>;
   marketBias: string;
+  marketOutlook?: string;
+  totalScanned?: number;
 }
 
 export function EODAnalysis() {
@@ -98,58 +102,75 @@ export function EODAnalysis() {
       ) : results.length > 0 ? (
         <div className="space-y-6">
           {nextDaySummary && (
-            <Card className="bg-gradient-to-r from-primary/5 to-primary/10 border-primary/20">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-primary" />
-                  Tomorrow's Trading Summary
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <Badge
-                      variant="secondary"
-                      className={cn(
-                        "text-sm px-3 py-1",
-                        nextDaySummary.marketBias === "bullish" && "bg-long/10 text-long",
-                        nextDaySummary.marketBias === "bearish" && "bg-short/10 text-short"
-                      )}
-                    >
-                      {nextDaySummary.marketBias === "bullish" ? (
-                        <TrendingUp className="w-4 h-4 mr-1.5" />
-                      ) : (
-                        <TrendingDown className="w-4 h-4 mr-1.5" />
-                      )}
-                      {nextDaySummary.marketBias.charAt(0).toUpperCase() + nextDaySummary.marketBias.slice(1)} Bias
-                    </Badge>
-                    <span className="text-sm text-muted-foreground">
-                      {nextDaySummary.strongSetups} strong setups detected
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {nextDaySummary.topPicks.slice(0, 3).map((pick) => (
-                      <Badge
-                        key={pick.symbol}
-                        variant="outline"
-                        className="cursor-pointer hover-elevate"
-                        onClick={() => {
-                          const result = results.find(r => r.symbol === pick.symbol);
-                          if (result) {
-                            setSelectedResult(result);
-                            setDetailDialogOpen(true);
-                          }
-                        }}
-                        data-testid={`badge-top-pick-${pick.symbol}`}
-                      >
-                        {pick.symbol}
-                        <ChevronRight className="w-3 h-3 ml-1" />
+            <div className="space-y-4">
+              <Card className="bg-gradient-to-r from-primary/5 to-primary/10 border-primary/20">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-primary" />
+                    Tomorrow's Trading Summary
+                    {nextDaySummary.totalScanned && (
+                      <Badge variant="outline" className="ml-2 text-xs">
+                        {nextDaySummary.totalScanned} stocks scanned
                       </Badge>
-                    ))}
+                    )}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <Badge
+                        variant="secondary"
+                        className={cn(
+                          "text-sm px-3 py-1",
+                          nextDaySummary.marketBias === "bullish" && "bg-long/10 text-long",
+                          nextDaySummary.marketBias === "bearish" && "bg-short/10 text-short"
+                        )}
+                      >
+                        {nextDaySummary.marketBias === "bullish" ? (
+                          <TrendingUp className="w-4 h-4 mr-1.5" />
+                        ) : (
+                          <TrendingDown className="w-4 h-4 mr-1.5" />
+                        )}
+                        {nextDaySummary.marketBias.charAt(0).toUpperCase() + nextDaySummary.marketBias.slice(1)} Bias
+                      </Badge>
+                      <span className="text-sm text-muted-foreground">
+                        {nextDaySummary.strongSetups} strong setups detected
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {nextDaySummary.topPicks.slice(0, 5).map((pick) => (
+                        <Badge
+                          key={pick.symbol}
+                          variant="outline"
+                          className={cn(
+                            "cursor-pointer hover-elevate",
+                            pick.direction === "LONG" ? "border-long" : "border-short"
+                          )}
+                          onClick={() => {
+                            const result = results.find(r => r.symbol === pick.symbol);
+                            if (result) {
+                              setSelectedResult(result);
+                              setDetailDialogOpen(true);
+                            }
+                          }}
+                          data-testid={`badge-top-pick-${pick.symbol}`}
+                        >
+                          {pick.symbol}
+                          <ChevronRight className="w-3 h-3 ml-1" />
+                        </Badge>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
+                  
+                  {nextDaySummary.marketOutlook && (
+                    <div className="p-3 rounded-md bg-background/50 border">
+                      <p className="text-sm font-medium mb-1">Market Outlook</p>
+                      <p className="text-sm text-muted-foreground">{nextDaySummary.marketOutlook}</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           )}
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

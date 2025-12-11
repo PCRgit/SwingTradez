@@ -702,9 +702,10 @@ export async function registerRoutes(
     const { getMultipleQuotes, calculateTechnicals, getMarketStatus } = await import("./market-data");
     
     const allStocks = Array.from(new Set([
-      ...STOCK_LISTS.swing.slice(0, 50),
-      ...STOCK_LISTS.momentum.slice(0, 50),
-      ...STOCK_LISTS.reversal.slice(0, 30),
+      ...STOCK_LISTS.swing,
+      ...STOCK_LISTS.momentum,
+      ...STOCK_LISTS.reversal,
+      ...STOCK_LISTS.intraday,
     ]));
     
     const { quotes } = await getMultipleQuotes(allStocks);
@@ -718,15 +719,21 @@ export async function registerRoutes(
       const { direction, strength, pattern, reasoning, whatToLookFor } = 
         analyzeForStrategy(strategy, quote, technicals);
       
-      const entryMultiplier = direction === "LONG" ? 0.99 : 1.01;
-      const stopMultiplier = direction === "LONG" ? 0.96 : 1.04;
-      const targetMultiplier = direction === "LONG" ? 1.08 : 0.92;
+      const atrMultiplier = technicals.atr / quote.price;
+      const entryMultiplier = direction === "LONG" ? (1 - atrMultiplier * 0.5) : (1 + atrMultiplier * 0.5);
+      const stopMultiplier = direction === "LONG" ? (1 - atrMultiplier * 1.5) : (1 + atrMultiplier * 1.5);
+      const targetMultiplier = direction === "LONG" ? (1 + atrMultiplier * 3) : (1 - atrMultiplier * 3);
       
       const entry = quote.price * entryMultiplier;
       const stop = quote.price * stopMultiplier;
       const target = quote.price * targetMultiplier;
       const risk = Math.abs(entry - stop);
       const reward = Math.abs(target - entry);
+      const riskReward = risk > 0 ? reward / risk : 0;
+      
+      const tomorrowStrategy = generateTomorrowStrategy(symbol, quote, technicals, direction, pattern);
+      const keyLevels = identifyKeyLevels(quote, technicals);
+      const riskWarnings = assessRisks(quote, technicals);
       
       results.push({
         id: `${symbol}-${strategy}-${Date.now()}`,
@@ -737,10 +744,10 @@ export async function registerRoutes(
         entry,
         stop,
         target,
-        riskReward: risk > 0 ? reward / risk : 0,
+        riskReward,
         pattern,
-        reasoning,
-        whatToLookFor,
+        reasoning: `${reasoning} ${tomorrowStrategy}`,
+        whatToLookFor: `${whatToLookFor || ''} Key levels: ${keyLevels}. ${riskWarnings}`,
         volume: quote.volume,
         volumeRatio: 1,
         timestamp: new Date().toISOString(),
@@ -750,20 +757,27 @@ export async function registerRoutes(
     });
     
     const marketStatus = getMarketStatus();
-    const sortedResults = results.sort((a, b) => b.riskReward - a.riskReward);
+    const strongResults = results.filter(r => r.strength === "STRONG" && r.riskReward >= 2);
+    const sortedResults = strongResults.sort((a, b) => b.riskReward - a.riskReward);
+    
+    const marketOutlook = generateMarketOutlook(results);
     
     const nextDaySummary = {
       bullishSetups: sortedResults.filter(r => r.direction === "LONG").length,
       bearishSetups: sortedResults.filter(r => r.direction === "SHORT").length,
       strongSetups: sortedResults.filter(r => r.strength === "STRONG").length,
-      topPicks: sortedResults.slice(0, 5).map(r => ({
+      topPicks: sortedResults.slice(0, 10).map(r => ({
         symbol: r.symbol,
         direction: r.direction,
         pattern: r.pattern,
         riskReward: r.riskReward,
+        reasoning: r.reasoning,
+        whatToLookFor: r.whatToLookFor,
       })),
       marketBias: sortedResults.filter(r => r.direction === "LONG").length > 
         sortedResults.filter(r => r.direction === "SHORT").length ? "bullish" : "bearish",
+      marketOutlook,
+      totalScanned: allStocks.length,
     };
 
     res.json({ 
@@ -774,6 +788,68 @@ export async function registerRoutes(
       dataSource: "yahoo",
     });
   });
+
+  function generateTomorrowStrategy(symbol: string, quote: any, technicals: any, direction: string, pattern: string): string {
+    const strategies: string[] = [];
+    
+    if (direction === "LONG") {
+      if (technicals.rsi < 40) {
+        strategies.push("Look for a bounce off oversold levels at market open.");
+      }
+      if (quote.price > technicals.ema20) {
+        strategies.push("Price above 20 EMA suggests continuation - consider buying dips to this level.");
+      }
+      if (pattern.includes("Breakout")) {
+        strategies.push("Wait for volume confirmation above today's high before entry.");
+      }
+    } else {
+      if (technicals.rsi > 60) {
+        strategies.push("Watch for rejection at overbought levels for short entry.");
+      }
+      if (quote.price < technicals.ema20) {
+        strategies.push("Price below 20 EMA - consider shorting bounces to this level.");
+      }
+    }
+    
+    if (technicals.adx > 25) {
+      strategies.push("Strong trend in place - trade with the trend.");
+    } else {
+      strategies.push("Choppy conditions - use tighter stops.");
+    }
+    
+    return strategies.join(" ");
+  }
+
+  function identifyKeyLevels(quote: any, technicals: any): string {
+    const levels: string[] = [];
+    levels.push(`Support: $${(quote.low * 0.98).toFixed(2)}`);
+    levels.push(`Resistance: $${(quote.high * 1.02).toFixed(2)}`);
+    levels.push(`VWAP: $${technicals.vwap.toFixed(2)}`);
+    return levels.join(", ");
+  }
+
+  function assessRisks(quote: any, technicals: any): string {
+    const risks: string[] = [];
+    if (technicals.rsi > 70) risks.push("Overbought - risk of pullback.");
+    if (technicals.rsi < 30) risks.push("Oversold - may have more downside.");
+    if (technicals.adx < 20) risks.push("Weak trend - higher chance of false signals.");
+    if (Math.abs(quote.changePercent) > 5) risks.push("High volatility today - expect wide swings.");
+    return risks.length > 0 ? "Risks: " + risks.join(" ") : "Low risk setup.";
+  }
+
+  function generateMarketOutlook(results: ScanResult[]): string {
+    const longs = results.filter(r => r.direction === "LONG").length;
+    const shorts = results.filter(r => r.direction === "SHORT").length;
+    const strong = results.filter(r => r.strength === "STRONG").length;
+    
+    if (longs > shorts * 1.5) {
+      return "Bullish outlook for tomorrow. Majority of setups favor long positions. Look for breakout opportunities on strength.";
+    } else if (shorts > longs * 1.5) {
+      return "Bearish outlook for tomorrow. More short setups detected. Consider protective positions or shorting weak stocks.";
+    } else {
+      return "Mixed market outlook. Both long and short opportunities present. Be selective and use tighter risk management.";
+    }
+  }
 
   app.post("/api/scan/general", async (req: Request, res: Response) => {
     const { symbol, filters, matchAll } = req.body;

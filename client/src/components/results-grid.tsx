@@ -23,14 +23,15 @@ type SortDirection = "asc" | "desc";
 
 const columns = [
   { key: "symbol", label: "Symbol", width: "w-20" },
-  { key: "direction", label: "Dir", width: "w-16" },
-  { key: "strength", label: "Strength", width: "w-24" },
-  { key: "currentPrice", label: "Price", width: "w-20", numeric: true },
-  { key: "entry", label: "Entry", width: "w-20", numeric: true },
-  { key: "stop", label: "Stop", width: "w-20", numeric: true },
-  { key: "target", label: "Target", width: "w-20", numeric: true },
-  { key: "riskReward", label: "R:R", width: "w-16", numeric: true },
-  { key: "pattern", label: "Pattern", width: "w-28" },
+  { key: "direction", label: "Dir", width: "w-14" },
+  { key: "strength", label: "Str", width: "w-20" },
+  { key: "currentPrice", label: "Price", width: "w-18", numeric: true },
+  { key: "entry", label: "Entry", width: "w-18", numeric: true },
+  { key: "stop", label: "Stop", width: "w-18", numeric: true },
+  { key: "target", label: "Target", width: "w-18", numeric: true },
+  { key: "riskReward", label: "R:R", width: "w-14", numeric: true },
+  { key: "pattern", label: "Pattern", width: "w-24" },
+  { key: "reasoning", label: "Reasoning", width: "w-48" },
   { key: "action", label: "Track", width: "w-20" },
 ] as const;
 
@@ -158,7 +159,7 @@ export function ResultsGrid({
                       col.width
                     )}
                   >
-                    {col.key === "action" ? (
+                    {col.key === "action" || col.key === "reasoning" ? (
                       <span>{col.label}</span>
                     ) : (
                       <button
@@ -238,8 +239,11 @@ export function ResultsGrid({
                   <td className="px-3 py-2.5 font-mono text-sm text-right font-medium">
                     {result.riskReward.toFixed(2)}
                   </td>
-                  <td className="px-3 py-2.5 text-sm truncate max-w-[140px]" title={result.pattern}>
+                  <td className="px-3 py-2.5 text-sm truncate max-w-[100px]" title={result.pattern}>
                     {result.pattern}
+                  </td>
+                  <td className="px-3 py-2.5 text-xs text-muted-foreground truncate max-w-[200px]" title={result.reasoning}>
+                    {result.reasoning}
                   </td>
                   <td className="px-3 py-2.5">
                     <Button
