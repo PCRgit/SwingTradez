@@ -535,6 +535,154 @@ export async function registerRoutes(
     });
   });
 
+  app.get("/api/top-stocks-to-buy", async (req: Request, res: Response) => {
+    const { getMultipleQuotes, calculateTechnicals } = await import("./market-data");
+    
+    const allStocks = Array.from(new Set([
+      ...STOCK_LISTS.swing.slice(0, 60),
+      ...STOCK_LISTS.momentum.slice(0, 60),
+      ...STOCK_LISTS.reversal.slice(0, 40),
+      ...STOCK_LISTS.intraday.slice(0, 40),
+    ]));
+    
+    const { quotes } = await getMultipleQuotes(allStocks);
+    
+    interface TopStockPick {
+      symbol: string;
+      price: number;
+      change: number;
+      changePercent: number;
+      volume: number;
+      action: "BUY" | "WATCH";
+      strategy: string;
+      pattern: string;
+      reasoning: string;
+      indicators: {
+        rsi: number;
+        macd: string;
+        trend: string;
+        support: number;
+        resistance: number;
+      };
+      plan: {
+        entry: number;
+        stop: number;
+        target: number;
+        riskReward: number;
+      };
+      confidence: number;
+      priceCategory: "under10" | "10to50" | "50to100" | "over100";
+    }
+    
+    const picks: TopStockPick[] = [];
+    
+    quotes.forEach((quote, symbol) => {
+      const technicals = calculateTechnicals(quote);
+      
+      let priceCategory: TopStockPick["priceCategory"];
+      if (quote.price < 10) priceCategory = "under10";
+      else if (quote.price < 50) priceCategory = "10to50";
+      else if (quote.price < 100) priceCategory = "50to100";
+      else priceCategory = "over100";
+      
+      const isBullish = technicals.rsi > 40 && technicals.rsi < 70;
+      const hasMomentum = quote.changePercent > 0.5;
+      const hasVolume = quote.volume > 500000;
+      const macdSignal = technicals.macd.histogram > 0 ? "bullish" : "bearish";
+      
+      if (!isBullish && !hasMomentum) return;
+      
+      let strategy: string;
+      let pattern: string;
+      let reasoning: string;
+      
+      if (quote.changePercent > 3) {
+        strategy = "Momentum";
+        pattern = technicals.rsi > 60 ? "Strong Uptrend" : "Breakout";
+        reasoning = `${quote.changePercent.toFixed(1)}% gain with ${hasVolume ? "strong" : "moderate"} volume. RSI at ${technicals.rsi.toFixed(0)} indicates ${technicals.rsi > 60 ? "strong momentum" : "room to run"}.`;
+      } else if (quote.changePercent < -2 && technicals.rsi < 40) {
+        strategy = "Reversal";
+        pattern = "Oversold Bounce";
+        reasoning = `RSI at ${technicals.rsi.toFixed(0)} suggests oversold conditions. Watch for reversal confirmation above support at $${(quote.price * 0.98).toFixed(2)}.`;
+      } else if (quote.changePercent > 0) {
+        strategy = "Swing";
+        pattern = technicals.rsi > 50 ? "Bull Flag" : "Ascending Triangle";
+        reasoning = `Positive momentum with RSI at ${technicals.rsi.toFixed(0)}. ${macdSignal === "bullish" ? "MACD bullish crossover supports entry." : "Wait for MACD confirmation."}`;
+      } else {
+        strategy = "Value";
+        pattern = "Support Test";
+        reasoning = `Testing support level. RSI at ${technicals.rsi.toFixed(0)} with potential for bounce if support holds at $${(quote.price * 0.97).toFixed(2)}.`;
+      }
+      
+      const entryMultiplier = 0.995;
+      const stopMultiplier = 0.96;
+      const targetMultiplier = 1.10;
+      
+      const entry = quote.price * entryMultiplier;
+      const stop = quote.price * stopMultiplier;
+      const target = quote.price * targetMultiplier;
+      const risk = Math.abs(entry - stop);
+      const reward = Math.abs(target - entry);
+      const riskReward = risk > 0 ? reward / risk : 0;
+      
+      const confidence = Math.min(95, Math.max(40,
+        50 +
+        (isBullish ? 15 : 0) +
+        (hasMomentum ? 10 : 0) +
+        (hasVolume ? 10 : 0) +
+        (macdSignal === "bullish" ? 10 : 0)
+      ));
+      
+      picks.push({
+        symbol,
+        price: quote.price,
+        change: quote.change,
+        changePercent: quote.changePercent,
+        volume: quote.volume,
+        action: confidence >= 70 ? "BUY" : "WATCH",
+        strategy,
+        pattern,
+        reasoning,
+        indicators: {
+          rsi: technicals.rsi,
+          macd: macdSignal,
+          trend: technicals.rsi > 50 ? "bullish" : "bearish",
+          support: quote.price * 0.97,
+          resistance: quote.price * 1.05,
+        },
+        plan: {
+          entry,
+          stop,
+          target,
+          riskReward,
+        },
+        confidence,
+        priceCategory,
+      });
+    });
+    
+    const sortedPicks = picks.sort((a, b) => b.confidence - a.confidence);
+    
+    res.json({
+      picks: sortedPicks,
+      categories: {
+        under10: sortedPicks.filter(p => p.priceCategory === "under10"),
+        between10and50: sortedPicks.filter(p => p.priceCategory === "10to50"),
+        between50and100: sortedPicks.filter(p => p.priceCategory === "50to100"),
+        over100: sortedPicks.filter(p => p.priceCategory === "over100"),
+      },
+      counts: {
+        under10: sortedPicks.filter(p => p.priceCategory === "under10").length,
+        between10and50: sortedPicks.filter(p => p.priceCategory === "10to50").length,
+        between50and100: sortedPicks.filter(p => p.priceCategory === "50to100").length,
+        over100: sortedPicks.filter(p => p.priceCategory === "over100").length,
+        total: sortedPicks.length,
+      },
+      timestamp: new Date().toISOString(),
+      dataSource: "yahoo_live",
+    });
+  });
+
   app.post("/api/scan/eod", async (_req: Request, res: Response) => {
     const { getMultipleQuotes, calculateTechnicals, getMarketStatus } = await import("./market-data");
     

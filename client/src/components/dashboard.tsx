@@ -5,10 +5,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   TrendingUp, TrendingDown, Target, AlertTriangle, 
   Clock, ExternalLink, Newspaper, BarChart3,
-  DollarSign, Activity, RefreshCw, Zap, Moon, Sun, Sunrise, Sunset
+  DollarSign, Activity, RefreshCw, Zap, Moon, Sun, Sunrise, Sunset,
+  ShoppingCart, Filter
 } from "lucide-react";
 
 interface TradePlan {
@@ -92,6 +94,52 @@ interface AfterMarketData {
   dataSource: string;
 }
 
+interface TopStockPick {
+  symbol: string;
+  price: number;
+  change: number;
+  changePercent: number;
+  volume: number;
+  action: "BUY" | "WATCH";
+  strategy: string;
+  pattern: string;
+  reasoning: string;
+  indicators: {
+    rsi: number;
+    macd: string;
+    trend: string;
+    support: number;
+    resistance: number;
+  };
+  plan: {
+    entry: number;
+    stop: number;
+    target: number;
+    riskReward: number;
+  };
+  confidence: number;
+  priceCategory: "under10" | "10to50" | "50to100" | "over100";
+}
+
+interface TopStocksData {
+  picks: TopStockPick[];
+  categories: {
+    under10: TopStockPick[];
+    between10and50: TopStockPick[];
+    between50and100: TopStockPick[];
+    over100: TopStockPick[];
+  };
+  counts: {
+    under10: number;
+    between10and50: number;
+    between50and100: number;
+    over100: number;
+    total: number;
+  };
+  timestamp: string;
+  dataSource: string;
+}
+
 export function Dashboard() {
   const [refreshInterval, setRefreshInterval] = useState(15000);
   const [lastRefresh, setLastRefresh] = useState(new Date());
@@ -107,6 +155,23 @@ export function Dashboard() {
     refetchInterval: 60000,
     staleTime: 0,
   });
+
+  const { data: topStocksData, isLoading: topStocksLoading } = useQuery<TopStocksData>({
+    queryKey: ["/api/top-stocks-to-buy"],
+    refetchInterval: 30000,
+    staleTime: 0,
+  });
+
+  const [priceFilter, setPriceFilter] = useState<"all" | "under10" | "10to50" | "50to100" | "over100">("all");
+
+  const getFilteredTopStocks = () => {
+    if (!topStocksData) return [];
+    if (priceFilter === "all") return topStocksData.picks.slice(0, 12);
+    if (priceFilter === "under10") return topStocksData.categories.under10;
+    if (priceFilter === "10to50") return topStocksData.categories.between10and50;
+    if (priceFilter === "50to100") return topStocksData.categories.between50and100;
+    return topStocksData.categories.over100;
+  };
 
   useEffect(() => {
     if (data) {
@@ -305,6 +370,148 @@ export function Dashboard() {
                   <AlertTriangle className="w-8 h-8 mx-auto mb-2 opacity-50" />
                   <p>No recommendations available at this time</p>
                   <p className="text-sm mt-1">Check back during market hours</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2 flex-wrap">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <ShoppingCart className="w-5 h-5 text-long" />
+                Top Stocks to Buy
+              </CardTitle>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Filter className="w-4 h-4 text-muted-foreground" />
+                <div className="flex gap-1 flex-wrap">
+                  <Button
+                    variant={priceFilter === "all" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setPriceFilter("all")}
+                    data-testid="filter-all"
+                  >
+                    All
+                  </Button>
+                  <Button
+                    variant={priceFilter === "under10" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setPriceFilter("under10")}
+                    data-testid="filter-under10"
+                  >
+                    Under $10
+                  </Button>
+                  <Button
+                    variant={priceFilter === "10to50" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setPriceFilter("10to50")}
+                    data-testid="filter-10to50"
+                  >
+                    $10-$50
+                  </Button>
+                  <Button
+                    variant={priceFilter === "50to100" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setPriceFilter("50to100")}
+                    data-testid="filter-50to100"
+                  >
+                    $50-$100
+                  </Button>
+                  <Button
+                    variant={priceFilter === "over100" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setPriceFilter("over100")}
+                    data-testid="filter-over100"
+                  >
+                    $100+
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {topStocksLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : getFilteredTopStocks().length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {getFilteredTopStocks().map((stock, idx) => (
+                    <div 
+                      key={idx} 
+                      className="p-3 rounded-md border bg-muted/10 hover-elevate"
+                      data-testid={`top-stock-${stock.symbol}`}
+                    >
+                      <div className="flex items-start justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold font-mono text-lg">{stock.symbol}</span>
+                          <Badge
+                            className={cn(
+                              stock.action === "BUY" ? "bg-long text-white" : "bg-muted-foreground text-white"
+                            )}
+                          >
+                            {stock.action}
+                          </Badge>
+                        </div>
+                        <Badge variant="outline" className="text-xs">
+                          {stock.strategy}
+                        </Badge>
+                      </div>
+                      
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="font-mono text-lg">${stock.price.toFixed(2)}</span>
+                        <span className={cn(
+                          "font-mono text-sm",
+                          stock.changePercent > 0 ? "text-long" : "text-short"
+                        )}>
+                          {stock.changePercent > 0 ? "+" : ""}{stock.changePercent.toFixed(2)}%
+                        </span>
+                      </div>
+
+                      <div className="mb-2">
+                        <Badge variant="secondary" className="text-xs mr-1">{stock.pattern}</Badge>
+                        <span className="text-xs text-muted-foreground">
+                          RSI: {stock.indicators.rsi.toFixed(0)} | MACD: {stock.indicators.macd}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground mb-3 line-clamp-2">
+                        {stock.reasoning}
+                      </p>
+
+                      <div className="border-t pt-2 grid grid-cols-4 gap-1 text-xs">
+                        <div>
+                          <p className="text-muted-foreground">Entry</p>
+                          <p className="font-mono">${stock.plan.entry.toFixed(2)}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Stop</p>
+                          <p className="font-mono text-short">${stock.plan.stop.toFixed(2)}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Target</p>
+                          <p className="font-mono text-long">${stock.plan.target.toFixed(2)}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">R:R</p>
+                          <p className="font-mono">{stock.plan.riskReward.toFixed(1)}:1</p>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/50">
+                        <span className="text-xs text-muted-foreground">
+                          Vol: {(stock.volume / 1000000).toFixed(1)}M
+                        </span>
+                        <Badge variant="secondary" className="text-xs">
+                          {stock.confidence}% confidence
+                        </Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  <ShoppingCart className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                  <p>No stocks found in this price range</p>
+                  <p className="text-sm mt-1">Try a different filter</p>
                 </div>
               )}
             </CardContent>
