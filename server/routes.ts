@@ -1068,6 +1068,175 @@ export async function registerRoutes(
     });
   });
 
+  app.get("/api/after-market/analysis", async (_req: Request, res: Response) => {
+    const { fetchAfterMarketMovers, fetchMarketMovers, getMultipleQuotes } = await import("./market-data");
+    
+    const afterMarketData = await fetchAfterMarketMovers();
+    const marketMovers = await fetchMarketMovers();
+    
+    const afterHoursGainers = afterMarketData.afterHoursGainers || [];
+    const afterHoursLosers = afterMarketData.afterHoursLosers || [];
+    
+    const allSymbols = [
+      ...afterHoursGainers.slice(0, 10).map((g: any) => g.symbol),
+      ...afterHoursLosers.slice(0, 10).map((l: any) => l.symbol),
+      ...marketMovers.gainers.slice(0, 5).map((g: any) => g.symbol),
+      ...marketMovers.losers.slice(0, 5).map((l: any) => l.symbol),
+    ];
+    const uniqueSymbols = Array.from(new Set(allSymbols));
+    const quotesResult = await getMultipleQuotes(uniqueSymbols);
+    const quotes = quotesResult.quotes;
+    
+    const tomorrowPlan: any[] = [];
+    
+    for (const gainer of afterHoursGainers.slice(0, 6)) {
+      const quote = quotes.get(gainer.symbol);
+      const change = gainer.changePercent;
+      const price = gainer.price;
+      
+      let action: "BUY" | "WATCH" | "AVOID" = "WATCH";
+      let strategy = "Momentum";
+      let confidence = 60;
+      let catalysts: string[] = [];
+      let reasoning = "";
+      
+      if (change > 5) {
+        action = "BUY";
+        strategy = "Gap & Go";
+        confidence = Math.min(90, 70 + change);
+        catalysts = ["Strong after-hours momentum", "Volume confirmation needed"];
+        reasoning = `${gainer.symbol} surged ${change.toFixed(1)}% after hours. Look for continuation at open with volume. Enter on pullback to VWAP or first 5-min high break.`;
+      } else if (change > 2) {
+        action = "WATCH";
+        strategy = "Momentum Swing";
+        confidence = Math.min(80, 55 + change * 3);
+        catalysts = ["Moderate momentum", "Wait for open confirmation"];
+        reasoning = `${gainer.symbol} up ${change.toFixed(1)}% after hours. Solid setup if it holds gains at open. Watch for pullback entry near support.`;
+      } else {
+        action = "WATCH";
+        strategy = "Swing Trade";
+        confidence = 50;
+        catalysts = ["Minor movement", "Need more confirmation"];
+        reasoning = `${gainer.symbol} showing ${change.toFixed(1)}% gain. Not strong enough for immediate action - add to watchlist for potential breakout.`;
+      }
+      
+      const entry = price * (action === "BUY" ? 0.99 : 0.97);
+      const stop = price * 0.95;
+      const target = price * (action === "BUY" ? 1.12 : 1.08);
+      const riskReward = parseFloat(((target - entry) / (entry - stop)).toFixed(1));
+      
+      tomorrowPlan.push({
+        symbol: gainer.symbol,
+        action,
+        strategy,
+        entry: parseFloat(entry.toFixed(2)),
+        stop: parseFloat(stop.toFixed(2)),
+        target: parseFloat(target.toFixed(2)),
+        riskReward: Math.max(1.5, riskReward),
+        confidence: Math.round(confidence),
+        reasoning,
+        keyLevels: {
+          support: parseFloat((price * 0.95).toFixed(2)),
+          resistance: parseFloat((price * 1.05).toFixed(2)),
+        },
+        catalysts,
+        timeframe: action === "BUY" ? "1-3 days" : "3-5 days",
+      });
+    }
+    
+    for (const loser of afterHoursLosers.slice(0, 4)) {
+      const change = loser.changePercent;
+      const price = loser.price;
+      
+      let action: "BUY" | "SELL" | "WATCH" | "AVOID" = "WATCH";
+      let strategy = "Reversal";
+      let confidence = 55;
+      let catalysts: string[] = [];
+      let reasoning = "";
+      
+      if (change < -7) {
+        action = "WATCH";
+        strategy = "Oversold Bounce";
+        confidence = 65;
+        catalysts = ["Deep oversold", "Wait for stabilization", "High risk/reward"];
+        reasoning = `${loser.symbol} dropped ${Math.abs(change).toFixed(1)}% after hours. Extremely oversold - wait for reversal candle tomorrow. High risk but potential 5-10% bounce.`;
+      } else if (change < -4) {
+        action = "WATCH";
+        strategy = "Mean Reversion";
+        confidence = 60;
+        catalysts = ["Pullback opportunity", "Watch for support hold"];
+        reasoning = `${loser.symbol} down ${Math.abs(change).toFixed(1)}% - moderate pullback. If it holds key support at open, could see recovery. Wait for reversal confirmation.`;
+      } else {
+        action = "AVOID";
+        strategy = "Weak Setup";
+        confidence = 40;
+        catalysts = ["Unclear direction"];
+        reasoning = `${loser.symbol} down ${Math.abs(change).toFixed(1)}% - not enough movement to warrant action. Skip for now.`;
+      }
+      
+      const entry = price * 1.01;
+      const stop = price * 0.96;
+      const target = price * 1.10;
+      const riskReward = parseFloat(((target - entry) / (entry - stop)).toFixed(1));
+      
+      if (action !== "AVOID") {
+        tomorrowPlan.push({
+          symbol: loser.symbol,
+          action,
+          strategy,
+          entry: parseFloat(entry.toFixed(2)),
+          stop: parseFloat(stop.toFixed(2)),
+          target: parseFloat(target.toFixed(2)),
+          riskReward: Math.max(1.5, riskReward),
+          confidence: Math.round(confidence),
+          reasoning,
+          keyLevels: {
+            support: parseFloat((price * 0.94).toFixed(2)),
+            resistance: parseFloat((price * 1.03).toFixed(2)),
+          },
+          catalysts,
+          timeframe: "3-7 days",
+        });
+      }
+    }
+    
+    const gainersCount = afterHoursGainers.length;
+    const losersCount = afterHoursLosers.length;
+    const totalVolume = [...afterHoursGainers, ...afterHoursLosers]
+      .reduce((sum, s) => sum + (s.volume || 0), 0);
+    
+    let bias: "bullish" | "bearish" | "neutral" = "neutral";
+    let summary = "";
+    let keyFactors: string[] = [];
+    
+    if (gainersCount > losersCount * 1.5) {
+      bias = "bullish";
+      summary = "After-hours trading shows bullish sentiment with more gainers than losers. Tomorrow could see momentum continuation in leading sectors.";
+      keyFactors = ["More gainers than losers", "Bullish after-hours flow", "Watch for gap-up plays"];
+    } else if (losersCount > gainersCount * 1.5) {
+      bias = "bearish";
+      summary = "After-hours session shows bearish pressure with selling dominating. Caution advised - look for oversold bounces rather than new longs.";
+      keyFactors = ["Selling pressure dominant", "Risk-off sentiment", "Focus on reversal setups"];
+    } else {
+      bias = "neutral";
+      summary = "Mixed after-hours activity with no clear direction. Be selective tomorrow and wait for clear setups to develop at the open.";
+      keyFactors = ["Mixed signals", "Wait for confirmation", "Be patient with entries"];
+    }
+    
+    res.json({
+      gainers: afterHoursGainers.slice(0, 10),
+      losers: afterHoursLosers.slice(0, 10),
+      tomorrowPlan: tomorrowPlan.sort((a, b) => b.confidence - a.confidence),
+      marketOutlook: {
+        bias,
+        summary,
+        keyFactors,
+      },
+      timestamp: new Date().toISOString(),
+      dataSource: "yahoo",
+    });
+  });
+
   app.get("/api/dashboard/recommendations", async (_req: Request, res: Response) => {
     const { fetchMarketMovers: fetchYahooMovers, getMarketStatus } = await import("./market-data");
     

@@ -15,7 +15,7 @@ import {
 export type StrategyType = "intraday" | "swing" | "momentum" | "reversal";
 export type Direction = "LONG" | "SHORT";
 export type Strength = "STRONG" | "MODERATE" | "WEAK";
-export type TabType = "dashboard" | StrategyType | "watchlist" | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom" | "trackrecord";
+export type TabType = "dashboard" | StrategyType | "watchlist" | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom" | "trackrecord" | "aftermarket";
 
 export const sessions = pgTable(
   "sessions",
@@ -349,6 +349,7 @@ export const TAB_CONFIG = [
   { id: "reversal", label: "Reversal", icon: "RefreshCw", isStrategy: true },
   { id: "trackrecord", label: "Track Record", icon: "Trophy", isStrategy: false },
   { id: "watchlist", label: "Watchlist", icon: "Star", isStrategy: false },
+  { id: "aftermarket", label: "After-Market", icon: "Moon", isStrategy: false },
   { id: "settings", label: "Settings", icon: "Settings", isStrategy: false },
   { id: "results", label: "Results", icon: "BarChart2", isStrategy: false },
   { id: "research", label: "Research", icon: "Search", isStrategy: false },

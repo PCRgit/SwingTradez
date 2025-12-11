@@ -26,6 +26,7 @@ import { BacktestPanel } from "@/components/backtest-panel";
 import { CustomScanner } from "@/components/custom-scanner";
 import { WatchlistPanel } from "@/components/watchlist-panel";
 import { TrackRecord } from "@/components/track-record";
+import { AfterMarketAnalysis } from "@/components/after-market-analysis";
 import { LoginPage } from "@/components/login-page";
 
 function useAuth() {
@@ -103,6 +104,8 @@ function TradingPlatform() {
         return <CustomScanner />;
       case "trackrecord":
         return <TrackRecord />;
+      case "aftermarket":
+        return <AfterMarketAnalysis />;
       default:
         return <Dashboard />;
     }
