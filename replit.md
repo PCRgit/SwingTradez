@@ -39,6 +39,7 @@ A professional web-based swing trading analysis platform that scans stocks in re
 │   │   ├── custom-scanner.tsx   # Save/load templates
 │   │   ├── watchlist-panel.tsx  # Persistent watchlist with alerts
 │   │   ├── eod-analysis.tsx
+│   │   ├── after-market-analysis.tsx  # After-hours movers + tomorrow's plan
 │   │   └── results-panel.tsx
 │   ├── hooks/
 │   │   └── use-price-stream.ts  # WebSocket price streaming hook
@@ -62,12 +63,13 @@ A professional web-based swing trading analysis platform that scans stocks in re
    - Momentum (Blue) - 120 stocks, 1-4 week holds
    - Reversal (Purple) - 135 stocks, mean reversion
 
-2. **19-Tab Navigation**:
-   - Dashboard (Home) + 4 Strategy tabs + 14 Analysis tabs
+2. **20-Tab Navigation**:
+   - Dashboard (Home) + 4 Strategy tabs + 15 Analysis tabs
    - Dashboard: Trade recommendations, market sentiment, market news
    - Settings, Results, Research, EOD Analysis, Price Monitor
    - Options, News, TradingView Charts, Multi-Timeframe
    - Whale Detector, Smart Alerts, Backtest, Custom Scanner, Watchlist
+   - After-Market Analysis: Tomorrow's investment plan with detailed reasoning
 
 3. **Results Grid**: 10 sortable columns with Symbol, Direction, Strength, Price, Entry, Stop, Target, R:R, Pattern, Reasoning
 
