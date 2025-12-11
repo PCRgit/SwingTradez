@@ -165,15 +165,28 @@ async function fetchMarketMovers(): Promise<{ gainers: any[], losers: any[] }> {
 }
 
 const STOCK_LISTS = {
-  intraday: ["AAPL", "MSFT", "GOOGL", "NVDA", "TSLA", "META", "AMZN", "AMD", "NFLX", "CRM", 
+  intraday: [
+    "AAPL", "MSFT", "GOOGL", "NVDA", "TSLA", "META", "AMZN", "AMD", "NFLX", "CRM",
     "ORCL", "INTC", "QCOM", "AVGO", "ADBE", "PYPL", "SQ", "SHOP", "ZM", "SNAP",
     "UBER", "LYFT", "DOCU", "ROKU", "TWLO", "NET", "DDOG", "MDB", "SNOW", "PLTR",
     "COIN", "HOOD", "SOFI", "AFRM", "UPST", "PATH", "U", "RBLX", "TTWO", "EA",
-    "ATVI", "WBD", "DIS", "CMCSA", "NFLX", "PARA", "FOX", "VIAC", "DISH", "T",
-    "VZ", "TMUS", "LMT", "BA", "RTX", "NOC", "GD", "HII", "TXT", "LHX",
-    "CAT", "DE", "CNH", "AGCO", "PCAR", "CMI", "PACW", "WAL", "FRC", "SIVB",
-    "SCHW", "MS", "GS", "JPM", "BAC"],
-  swing: ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "BRK.B", "UNH", "JNJ",
+    "ATVI", "WBD", "DIS", "CMCSA", "PARA", "FOX", "DISH", "T", "VZ", "TMUS",
+    "LMT", "BA", "RTX", "NOC", "GD", "HII", "TXT", "LHX", "CAT", "DE",
+    "CNH", "AGCO", "PCAR", "CMI", "SCHW", "MS", "GS", "JPM", "BAC", "WFC",
+    "C", "USB", "PNC", "TFC", "KEY", "RF", "HBAN", "CFG", "FITB", "MTB",
+    "SMCI", "ARM", "CRWD", "ZS", "PANW", "OKTA", "S", "FTNT", "CYBR", "VRNS",
+    "ABNB", "BKNG", "MAR", "HLT", "EXPE", "CCL", "RCL", "NCLH", "DAL", "UAL",
+    "AAL", "LUV", "ALK", "JBLU", "XOM", "CVX", "COP", "EOG", "SLB", "HAL",
+    "OXY", "DVN", "PXD", "FANG", "MRO", "APA", "BKR", "NOV", "CLR", "CTRA",
+    "NEM", "GOLD", "FCX", "SCCO", "CLF", "NUE", "STLD", "X", "AA", "CENX",
+    "MRNA", "BNTX", "PFE", "JNJ", "MRK", "ABBV", "BMY", "LLY", "AMGN", "GILD",
+    "BIIB", "REGN", "VRTX", "SGEN", "ILMN", "EXAS", "ALGN", "ISRG", "DXCM", "HOLX",
+    "WMT", "TGT", "COST", "HD", "LOW", "BBY", "DLTR", "DG", "ROST", "TJX",
+    "KO", "PEP", "MCD", "SBUX", "YUM", "CMG", "DPZ", "DARDEN", "WING", "SHAK",
+    "NKE", "LULU", "GPS", "ANF", "AEO", "URBN", "EXPR", "CATO", "TLYS", "BURL"
+  ],
+  swing: [
+    "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "BRK.B", "UNH", "JNJ",
     "XOM", "V", "JPM", "PG", "MA", "HD", "CVX", "MRK", "ABBV", "LLY",
     "PEP", "KO", "COST", "AVGO", "TMO", "MCD", "WMT", "ACN", "DHR", "ABT",
     "CSCO", "NKE", "ADBE", "CRM", "TXN", "AMD", "NEE", "PM", "LIN", "ORCL",
@@ -187,23 +200,37 @@ const STOCK_LISTS = {
     "ROP", "PSA", "TT", "CSX", "FCX", "MET", "AIG", "TRV", "AEP", "D",
     "ORLY", "WELL", "HCA", "CCI", "NEM", "SRE", "PCAR", "ADSK", "AZO", "KMB",
     "CTAS", "TEL", "AMP", "DXCM", "GIS", "MSI", "MSCI", "APH", "STZ", "MNST",
-    "PAYX", "IQV", "MCHP", "FTNT", "JCI", "KDP", "AFL", "EL", "A", "CTSH"],
-  momentum: ["NVDA", "AMD", "SMCI", "ARM", "AVGO", "MRVL", "QCOM", "MU", "AMAT", "LRCX",
+    "PAYX", "IQV", "MCHP", "FTNT", "JCI", "KDP", "AFL", "EL", "A", "CTSH",
+    "BX", "KKR", "APO", "ARES", "CG", "OWL", "TROW", "BEN", "IVZ", "NTRS",
+    "CMI", "ETN", "PH", "ROK", "DOV", "AME", "NDSN", "GGG", "ITT", "FLS",
+    "SNA", "SWK", "FAST", "GWW", "WSO", "CNH", "AGCO", "VMC", "MLM", "SUM",
+    "DHI", "LEN", "PHM", "TOL", "MTH", "KBH", "MHO", "CCS", "TMHC", "BZH",
+    "SPG", "O", "AMT", "PLD", "EQIX", "DLR", "AVB", "EQR", "UDR", "MAA"
+  ],
+  momentum: [
+    "NVDA", "AMD", "SMCI", "ARM", "AVGO", "MRVL", "QCOM", "MU", "AMAT", "LRCX",
     "KLAC", "TSM", "ASML", "INTC", "TXN", "ADI", "ON", "SWKS", "MPWR", "NXPI",
     "TSLA", "RIVN", "LCID", "NIO", "XPEV", "LI", "F", "GM", "STLA", "RACE",
-    "META", "GOOGL", "SNAP", "PINS", "TWTR", "MTCH", "BMBL", "RBLX", "U", "TTWO",
-    "COIN", "MARA", "RIOT", "HUT", "BTBT", "CLSK", "BITF", "IREN", "WULF", "CIFR",
+    "META", "GOOGL", "SNAP", "PINS", "MTCH", "BMBL", "RBLX", "U", "TTWO", "EA",
+    "COIN", "MARA", "RIOT", "HUT", "CLSK", "BITF", "IREN", "WULF", "CIFR", "CORZ",
     "AI", "PLTR", "SNOW", "DDOG", "NET", "MDB", "CRWD", "ZS", "OKTA", "PANW",
     "SHOP", "SE", "MELI", "BABA", "JD", "PDD", "BIDU", "BILI", "TME", "WB",
-    "SQ", "PYPL", "AFRM", "SOFI", "UPST", "LC", "TREE", "OPEN", "RDFN", "Z",
+    "SQ", "PYPL", "AFRM", "SOFI", "UPST", "LC", "OPEN", "RDFN", "Z", "COMP",
     "ABNB", "BKNG", "MAR", "HLT", "H", "EXPE", "TRIP", "UBER", "LYFT", "DASH",
     "TTD", "MGNI", "PUBM", "DSP", "APPS", "IAS", "RAMP", "SMWB", "VTEX", "FROG",
-    "CRSP", "EDIT", "NTLA", "BEAM", "VERV", "VRTX", "REGN", "MRNA", "BNTX", "NVAX"],
-  reversal: ["BA", "PFE", "PYPL", "DIS", "NFLX", "PARA", "WBD", "FOX", "DISH", "LUMN",
-    "VZ", "T", "TMUS", "S", "USM", "TDS", "SHEN", "GOGO", "LSCC", "SLAB",
-    "INTC", "MU", "WDC", "STX", "NXPI", "SWKS", "QRVO", "CREE", "WOLF", "ALGM",
+    "CRSP", "EDIT", "NTLA", "BEAM", "VERV", "VRTX", "REGN", "MRNA", "BNTX", "NVAX",
+    "CELH", "MNST", "KDP", "SAM", "BUD", "STZ", "TAP", "FIZZ", "WVFC", "REED",
+    "LULU", "NKE", "UAA", "CROX", "SKX", "DECK", "ONON", "BIRD", "ALLB", "GOOS",
+    "ASAN", "MNDY", "TEAM", "ZEN", "FIVN", "BASE", "ESTC", "GTLB", "DBX", "BOX",
+    "HUBS", "VEEV", "DOCU", "TWLO", "BILL", "PCOR", "DOCN", "IONQ", "RGTI", "QUBT",
+    "APP", "BRZE", "SEMR", "KIND", "PATH", "BLND", "TASKUS", "XPOF", "PRCT", "RELY"
+  ],
+  reversal: [
+    "BA", "PFE", "PYPL", "DIS", "NFLX", "PARA", "WBD", "FOX", "DISH", "LUMN",
+    "VZ", "T", "TMUS", "USM", "TDS", "SHEN", "GOGO", "LSCC", "SLAB", "DIOD",
+    "INTC", "MU", "WDC", "STX", "NXPI", "SWKS", "QRVO", "WOLF", "ALGM", "POWI",
     "GM", "F", "STLA", "HMC", "TM", "RACE", "LCID", "RIVN", "NIO", "XPEV",
-    "CVS", "WBA", "RAD", "CI", "HUM", "UNH", "ANTM", "CNC", "MOH", "WCG",
+    "CVS", "WBA", "CI", "HUM", "UNH", "CNC", "MOH", "OSCR", "CLVR", "ACCD",
     "LVS", "WYNN", "MGM", "CZR", "PENN", "DKNG", "RSI", "GDEN", "BYD", "RRR",
     "CCL", "RCL", "NCLH", "MAR", "HLT", "H", "IHG", "CHH", "WH", "STAY",
     "AAL", "UAL", "DAL", "LUV", "ALK", "JBLU", "HA", "MESA", "SAVE", "ULCC",
@@ -212,7 +239,10 @@ const STOCK_LISTS = {
     "FCX", "SCCO", "TECK", "BHP", "RIO", "VALE", "CLF", "NUE", "STLD", "X",
     "MOS", "NTR", "CF", "ADM", "BG", "CTVA", "FMC", "SMG", "AGCO", "DE",
     "KO", "PEP", "MDLZ", "KHC", "GIS", "K", "CPB", "CAG", "SJM", "MKC",
-    "TGT", "WMT", "COST", "DG", "DLTR"]
+    "TGT", "WMT", "COST", "DG", "DLTR", "BIG", "FIVE", "OLLI", "PSMT", "ROST",
+    "GPS", "ANF", "AEO", "URBN", "EXPR", "LEVI", "HBI", "PVH", "RL", "TPR",
+    "MMM", "CAT", "HON", "GE", "EMR", "ETN", "ROK", "DOV", "ITW", "PH"
+  ]
 };
 
 const cache = new Map<string, { data: any; timestamp: number }>();
@@ -474,12 +504,44 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
+  app.get("/api/market/indices", async (_req: Request, res: Response) => {
+    const { fetchYahooQuote, getMarketStatus } = await import("./market-data");
+    
+    const indexSymbols = [
+      { symbol: "^DJI", name: "Dow Index" },
+      { symbol: "^GSPC", name: "S&P 500 Index" },
+      { symbol: "^IXIC", name: "NASDAQ Index" },
+    ];
+    
+    const indices = await Promise.all(
+      indexSymbols.map(async ({ symbol, name }) => {
+        const quote = await fetchYahooQuote(symbol);
+        return {
+          symbol,
+          name,
+          price: quote?.price || 0,
+          change: quote?.change || 0,
+          changePercent: quote?.changePercent || 0,
+        };
+      })
+    );
+    
+    const marketStatus = getMarketStatus();
+    
+    res.json({
+      indices,
+      session: marketStatus.status,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   app.post("/api/scan/eod", async (_req: Request, res: Response) => {
     const { getMultipleQuotes, calculateTechnicals, getMarketStatus } = await import("./market-data");
     
     const allStocks = Array.from(new Set([
-      ...STOCK_LISTS.swing.slice(0, 25),
-      ...STOCK_LISTS.momentum.slice(0, 25),
+      ...STOCK_LISTS.swing.slice(0, 50),
+      ...STOCK_LISTS.momentum.slice(0, 50),
+      ...STOCK_LISTS.reversal.slice(0, 30),
     ]));
     
     const { quotes } = await getMultipleQuotes(allStocks);
@@ -605,8 +667,9 @@ export async function registerRoutes(
     }
 
     const allStocks = Array.from(new Set([
-      ...STOCK_LISTS.swing.slice(0, 20),
-      ...STOCK_LISTS.momentum.slice(0, 20),
+      ...STOCK_LISTS.swing.slice(0, 50),
+      ...STOCK_LISTS.momentum.slice(0, 50),
+      ...STOCK_LISTS.intraday.slice(0, 40),
     ]));
     
     const { quotes } = await getMultipleQuotes(allStocks);
@@ -692,7 +755,7 @@ export async function registerRoutes(
     const stocks = STOCK_LISTS[strategy];
     
     const { getMultipleQuotes, calculateTechnicals } = await import("./market-data");
-    const { quotes, sources } = await getMultipleQuotes(stocks.slice(0, 30));
+    const { quotes, sources } = await getMultipleQuotes(stocks);
     
     const results: ScanResult[] = [];
     let yahooCount = 0;
@@ -996,7 +1059,7 @@ export async function registerRoutes(
   });
 
   app.get("/api/whale/orders", async (_req: Request, res: Response) => {
-    const symbols = STOCK_LISTS.momentum.slice(0, 20);
+    const symbols = [...STOCK_LISTS.momentum.slice(0, 40), ...STOCK_LISTS.intraday.slice(0, 30)];
     
     const { getMultipleQuotes } = await import("./market-data");
     const { quotes } = await getMultipleQuotes(symbols);

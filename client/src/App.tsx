@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { type TabType } from "@shared/schema";
 
 import { Header } from "@/components/header";
+import { MarketStatusBar } from "@/components/market-status-bar";
 import { TabNavigation } from "@/components/tab-navigation";
 import { Dashboard } from "@/components/dashboard";
 import { StrategyScanner } from "@/components/strategy-scanner";
@@ -97,6 +98,7 @@ function TradingPlatform() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <Header isConnected={isConnected} onSettingsClick={handleSettingsClick} />
+      <MarketStatusBar />
       <TabNavigation activeTab={activeTab} onTabChange={setActiveTab} />
       <main className="flex-1 overflow-auto">
         {renderTabContent()}
