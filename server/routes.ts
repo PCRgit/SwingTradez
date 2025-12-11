@@ -11,6 +11,8 @@ import {
   type EquityPoint,
   type StrategyType
 } from "@shared/schema";
+import { setupAuth, isAuthenticated } from "./replitAuth";
+import { storage } from "./storage";
 
 const POLYGON_API_KEY = process.env.POLYGON_API_KEY;
 
@@ -504,6 +506,19 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
+  await setupAuth(app);
+
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
   app.get("/api/market/indices", async (_req: Request, res: Response) => {
     const { fetchYahooQuote, getMarketStatus } = await import("./market-data");
     
@@ -1377,6 +1392,131 @@ export async function registerRoutes(
     };
 
     res.json(result);
+  });
+
+  app.get("/api/paper-trades", async (_req: Request, res: Response) => {
+    try {
+      const trades = await storage.getPaperTrades();
+      res.json(trades);
+    } catch (error) {
+      console.error("Error fetching paper trades:", error);
+      res.status(500).json({ message: "Failed to fetch paper trades" });
+    }
+  });
+
+  app.get("/api/paper-trades/open", async (_req: Request, res: Response) => {
+    try {
+      const trades = await storage.getPaperTradesByStatus("open");
+      res.json(trades);
+    } catch (error) {
+      console.error("Error fetching open trades:", error);
+      res.status(500).json({ message: "Failed to fetch open trades" });
+    }
+  });
+
+  app.post("/api/paper-trades", async (req: Request, res: Response) => {
+    try {
+      const trade = await storage.createPaperTrade(req.body);
+      res.json(trade);
+    } catch (error) {
+      console.error("Error creating paper trade:", error);
+      res.status(500).json({ message: "Failed to create paper trade" });
+    }
+  });
+
+  app.patch("/api/paper-trades/:id", async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const trade = await storage.updatePaperTrade(id, req.body);
+      if (!trade) {
+        return res.status(404).json({ message: "Trade not found" });
+      }
+      res.json(trade);
+    } catch (error) {
+      console.error("Error updating paper trade:", error);
+      res.status(500).json({ message: "Failed to update paper trade" });
+    }
+  });
+
+  app.get("/api/performance", async (_req: Request, res: Response) => {
+    try {
+      const stats = await storage.getPerformanceStats();
+      res.json(stats);
+    } catch (error) {
+      console.error("Error fetching performance:", error);
+      res.status(500).json({ message: "Failed to fetch performance" });
+    }
+  });
+
+  app.post("/api/paper-trades/evaluate", async (_req: Request, res: Response) => {
+    const { getMultipleQuotes } = await import("./market-data");
+    
+    try {
+      const openTrades = await storage.getPaperTradesByStatus("open");
+      const symbols = openTrades.map(t => t.symbol);
+      
+      if (symbols.length === 0) {
+        return res.json({ evaluated: 0, updated: [] });
+      }
+
+      const quotes = await getMultipleQuotes(symbols);
+      const updated: any[] = [];
+
+      for (const trade of openTrades) {
+        const quote = quotes.find(q => q.symbol === trade.symbol);
+        if (!quote) continue;
+
+        const currentPrice = quote.price;
+        let outcome: string | null = null;
+        let exitPrice: number | null = null;
+
+        if (trade.direction === "LONG") {
+          if (currentPrice >= trade.targetPrice) {
+            outcome = "win";
+            exitPrice = trade.targetPrice;
+          } else if (currentPrice <= trade.stopPrice) {
+            outcome = "loss";
+            exitPrice = trade.stopPrice;
+          }
+        } else {
+          if (currentPrice <= trade.targetPrice) {
+            outcome = "win";
+            exitPrice = trade.targetPrice;
+          } else if (currentPrice >= trade.stopPrice) {
+            outcome = "loss";
+            exitPrice = trade.stopPrice;
+          }
+        }
+
+        if (outcome && exitPrice) {
+          const pnl = trade.direction === "LONG" 
+            ? exitPrice - trade.entryPrice 
+            : trade.entryPrice - exitPrice;
+          const pnlPercent = (pnl / trade.entryPrice) * 100;
+          const risk = Math.abs(trade.entryPrice - trade.stopPrice);
+          const actualRR = risk > 0 ? pnl / risk : 0;
+
+          const updatedTrade = await storage.updatePaperTrade(trade.id, {
+            status: "closed",
+            outcome,
+            exitPrice,
+            currentPrice,
+            pnl,
+            pnlPercent,
+            actualRR,
+            exitedAt: new Date(),
+          });
+          updated.push(updatedTrade);
+        } else {
+          await storage.updatePaperTrade(trade.id, { currentPrice });
+        }
+      }
+
+      res.json({ evaluated: openTrades.length, updated });
+    } catch (error) {
+      console.error("Error evaluating trades:", error);
+      res.status(500).json({ message: "Failed to evaluate trades" });
+    }
   });
 
   return httpServer;
