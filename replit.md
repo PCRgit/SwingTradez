@@ -87,7 +87,7 @@ A professional web-based swing trading analysis platform that scans stocks in re
 
 11. **Options Analysis**: Shows underlying stock data for options decisions (live options chain data unavailable from free sources)
 
-12. **Authentication**: Replit Auth integration with Google, GitHub, Apple, and email/password login
+12. **Authentication**: Replit Auth integration with Google, GitHub, and Apple OAuth login
 
 13. **Proven Track Record**: Paper trading performance tracking with win rate, profit factor, and Sharpe ratio metrics
 
@@ -128,8 +128,8 @@ A professional web-based swing trading analysis platform that scans stocks in re
 
 ## Recent Changes
 - December 11, 2025: Authentication & Proven Track Record
-  - Implemented Replit Auth with Google, GitHub, Apple, and email/password login
-  - Added login page with feature highlights and secure authentication
+  - Implemented Replit Auth with Google, GitHub, and Apple OAuth login
+  - Added login page with feature highlights and secure OAuth authentication
   - Created PostgreSQL database with users, sessions, and paper_trades tables
   - Built Track Record tab showing:
     - Total trades, win rate, profit factor, Sharpe ratio
