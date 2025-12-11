@@ -4,8 +4,6 @@ import {
   type ScanResult, 
   type TechnicalIndicators, 
   type Quote, 
-  type OptionsChain, 
-  type UnusualActivity,
   type MultiTimeframe,
   type NewsItem,
   type BacktestResult,

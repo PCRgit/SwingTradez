@@ -85,7 +85,7 @@ A professional web-based swing trading analysis platform that scans stocks in re
 
 10. **Watchlist Management**: localStorage persistence, editable target/stop prices, price alert notifications
 
-11. **Options Strategy Analyzer**: Preset strategies (Iron Condor, Butterfly, Straddle, etc.), Greeks aggregation, interactive P&L payoff chart
+11. **Options Analysis**: Shows underlying stock data for options decisions (live options chain data unavailable from free sources)
 
 ### API Endpoints (ALL use live Yahoo Finance data)
 - `GET /api/dashboard/recommendations` - Dashboard trade recommendations with real-time data
@@ -95,9 +95,6 @@ A professional web-based swing trading analysis platform that scans stocks in re
 - `GET /api/quote/:symbol` - Get stock quote (Yahoo Finance live)
 - `GET /api/quotes?symbols=` - Get multiple quotes (Yahoo Finance live)
 - `GET /api/technicals/:symbol` - Technical indicators (Yahoo Finance live)
-- `GET /api/options/chain/:symbol` - Options chain with Greeks (live underlying price)
-- `GET /api/options/unusual/:symbol` - Unusual options activity (live underlying price)
-- `GET /api/options/market-scan` - Market-wide options scan for best trades (Yahoo Finance live)
 - `GET /api/mtf/:symbol` - Multi-timeframe analysis with current price (live)
 - `GET /api/news/:symbol` - News with sentiment (Polygon.io)
 - `GET /api/news/market` - Market-wide news (Polygon.io)
@@ -130,11 +127,10 @@ A professional web-based swing trading analysis platform that scans stocks in re
     - Next-day trading summary card with market bias
     - Clickable top picks badges with drill-down modal
     - Detailed trade view showing entry/stop/target/pattern/reasoning
-  - Enhanced Options Panel:
-    - New "Market Scan" tab for market-wide options opportunities
-    - Scans top 25 stocks for best call/put trades
-    - Shows IV, premium, score, strategy type, and reasoning
-    - Live data from Yahoo Finance
+  - Options features removed:
+    - Options chain, unusual activity, market scan endpoints removed
+    - Live options data unavailable from free API sources
+    - Replaced with info panel showing underlying stock data
   - Fixed TradingView chart sizing (proper height calculation)
   - Added current price display to Multi-Timeframe header
   - All data is live with NO caching (staleTime: 0)
