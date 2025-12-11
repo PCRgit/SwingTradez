@@ -4,8 +4,8 @@
 A professional web-based swing trading analysis platform that scans stocks in real-time, provides trade setups with entry/exit points, and offers multi-timeframe technical analysis.
 
 ## Current State
-- **Status**: Full Feature Build Complete
-- **Last Updated**: December 10, 2025
+- **Status**: Full Feature Build Complete with Authentication
+- **Last Updated**: December 11, 2025
 
 ## Project Architecture
 
@@ -87,6 +87,10 @@ A professional web-based swing trading analysis platform that scans stocks in re
 
 11. **Options Analysis**: Shows underlying stock data for options decisions (live options chain data unavailable from free sources)
 
+12. **Authentication**: Replit Auth integration with Google, GitHub, Apple, and email/password login
+
+13. **Proven Track Record**: Paper trading performance tracking with win rate, profit factor, and Sharpe ratio metrics
+
 ### API Endpoints (ALL use live Yahoo Finance data)
 - `GET /api/dashboard/recommendations` - Dashboard trade recommendations with real-time data
 - `POST /api/scan/:strategy` - Run strategy scanner (live data)
@@ -101,6 +105,21 @@ A professional web-based swing trading analysis platform that scans stocks in re
 - `GET /api/whale/orders` - Large institutional orders (live market data)
 - `POST /api/backtest` - Historical backtesting (uses live current price)
 
+### Authentication Endpoints
+- `GET /api/login` - Initiates Replit Auth login flow
+- `GET /api/logout` - Logs out user and redirects to home
+- `GET /api/auth/user` - Returns current authenticated user
+- `GET /api/callback` - OAuth callback handler
+
+### Paper Trade Tracking Endpoints
+- `GET /api/paper-trades` - List all paper trades for current user
+- `GET /api/paper-trades/:id` - Get single paper trade
+- `POST /api/paper-trades` - Create new paper trade from signal
+- `PATCH /api/paper-trades/:id` - Update paper trade
+- `DELETE /api/paper-trades/:id` - Delete paper trade
+- `POST /api/paper-trades/evaluate` - Evaluate open trades against current prices
+- `GET /api/performance` - Get aggregated performance metrics
+
 ## User Preferences
 - Professional, data-dense trading UI
 - Monospace fonts for numerical data
@@ -108,6 +127,18 @@ A professional web-based swing trading analysis platform that scans stocks in re
 - Dark mode preferred for trading
 
 ## Recent Changes
+- December 11, 2025: Authentication & Proven Track Record
+  - Implemented Replit Auth with Google, GitHub, Apple, and email/password login
+  - Added login page with feature highlights and secure authentication
+  - Created PostgreSQL database with users, sessions, and paper_trades tables
+  - Built Track Record tab showing:
+    - Total trades, win rate, profit factor, Sharpe ratio
+    - Winning/losing trades breakdown
+    - Paper trade evaluation against live prices
+    - Trade history with entry/exit prices and P&L
+  - Header now shows user avatar with dropdown menu for logout
+  - Protected routes - users must login to access trading platform
+
 - December 11, 2025: Market Status Bar & Expanded Scanner Coverage
   - Added MarketStatusBar component showing Dow, S&P 500, NASDAQ live indices
   - Added `/api/market/indices` endpoint fetching ^DJI, ^GSPC, ^IXIC from Yahoo Finance
@@ -178,7 +209,9 @@ A professional web-based swing trading analysis platform that scans stocks in re
   - Custom scanner builder
 
 ## Development Notes
-- No database required (per spec) - all data from Yahoo Finance API
+- PostgreSQL database used for authentication and paper trade tracking
+- Database tables: users, sessions, paper_trades
+- SESSION_SECRET stored as Replit secret for secure sessions
 - POLYGON_API_KEY stored as Replit secret (used for news only)
 - Yahoo Finance v8/chart endpoint used for all quote/price data (no rate limits)
 - Polygon.io used only for news (has 5 req/min limit on free tier)
