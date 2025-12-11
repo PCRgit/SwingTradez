@@ -12,6 +12,7 @@ import { eq, desc } from "drizzle-orm";
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
+  getAllUsers(): Promise<User[]>;
   getPaperTrades(): Promise<PaperTrade[]>;
   getPaperTradesByStatus(status: string): Promise<PaperTrade[]>;
   createPaperTrade(trade: InsertPaperTrade): Promise<PaperTrade>;
@@ -49,6 +50,10 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return user;
+  }
+
+  async getAllUsers(): Promise<User[]> {
+    return await db.select().from(users).orderBy(desc(users.createdAt));
   }
 
   async getPaperTrades(): Promise<PaperTrade[]> {

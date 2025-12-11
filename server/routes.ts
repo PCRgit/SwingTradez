@@ -1448,6 +1448,21 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/users", isAuthenticated, async (_req: Request, res: Response) => {
+    try {
+      const allUsers = await storage.getAllUsers();
+      res.json(allUsers.map(u => ({
+        id: u.id,
+        name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'Unknown',
+        email: u.email,
+        signedUp: u.createdAt,
+      })));
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
   app.post("/api/paper-trades/evaluate", isAuthenticated, async (_req: Request, res: Response) => {
     const { getMultipleQuotes } = await import("./market-data");
     
