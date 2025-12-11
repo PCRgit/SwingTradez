@@ -4,11 +4,12 @@ import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { type TabType, type User } from "@shared/schema";
 
 import { Header } from "@/components/header";
 import { MarketStatusBar } from "@/components/market-status-bar";
-import { TabNavigation } from "@/components/tab-navigation";
+import { AppSidebar } from "@/components/app-sidebar";
 import { Dashboard } from "@/components/dashboard";
 import { StrategyScanner } from "@/components/strategy-scanner";
 import { SettingsPanel } from "@/components/settings-panel";
@@ -108,15 +109,29 @@ function TradingPlatform() {
     }
   };
 
+  const sidebarStyle = {
+    "--sidebar-width": "14rem",
+    "--sidebar-width-icon": "3rem",
+  };
+
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <Header isConnected={isConnected} onSettingsClick={handleSettingsClick} />
-      <MarketStatusBar />
-      <TabNavigation activeTab={activeTab} onTabChange={setActiveTab} />
-      <main className="flex-1 overflow-auto">
-        {renderTabContent()}
-      </main>
-    </div>
+    <SidebarProvider style={sidebarStyle as React.CSSProperties}>
+      <div className="flex h-screen w-full">
+        <AppSidebar activeTab={activeTab} onTabChange={setActiveTab} />
+        <div className="flex flex-col flex-1 overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-border px-2">
+            <SidebarTrigger data-testid="button-sidebar-toggle" />
+            <div className="flex-1">
+              <Header isConnected={isConnected} onSettingsClick={handleSettingsClick} />
+            </div>
+          </div>
+          <MarketStatusBar />
+          <main className="flex-1 overflow-auto">
+            {renderTabContent()}
+          </main>
+        </div>
+      </div>
+    </SidebarProvider>
   );
 }
 
