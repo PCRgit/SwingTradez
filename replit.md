@@ -108,6 +108,14 @@ A professional web-based swing trading analysis platform that scans stocks in re
 - Dark mode preferred for trading
 
 ## Recent Changes
+- December 11, 2025: Market Status Bar & Expanded Scanner Coverage
+  - Added MarketStatusBar component showing Dow, S&P 500, NASDAQ live indices
+  - Added `/api/market/indices` endpoint fetching ^DJI, ^GSPC, ^IXIC from Yahoo Finance
+  - Expanded STOCK_LISTS to 180 stocks per strategy (up from 75-150)
+  - Scanners now process full stock lists instead of limited subsets
+  - EOD scan now covers 140 stocks (50 swing + 50 momentum + 40 intraday)
+  - Whale detector now covers 70 stocks (40 momentum + 30 intraday)
+
 - December 11, 2025: All Endpoints Migrated to Yahoo Finance Live Data
   - Migrated ALL endpoints from mock/simulated data to live Yahoo Finance:
     - `/api/quote/:symbol` - Live Yahoo Finance quote
