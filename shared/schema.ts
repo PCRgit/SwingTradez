@@ -22,6 +22,7 @@ export const scanResultSchema = z.object({
   volumeRatio: z.number().optional(),
   timestamp: z.string(),
   dataSource: z.string().optional(),
+  strategy: z.enum(["intraday", "swing", "momentum", "reversal"]).optional(),
 });
 
 export type ScanResult = z.infer<typeof scanResultSchema>;
@@ -126,6 +127,7 @@ export type UnusualActivity = z.infer<typeof unusualActivitySchema>;
 
 export const multiTimeframeSchema = z.object({
   symbol: z.string(),
+  currentPrice: z.number().optional(),
   timeframes: z.object({
     m5: technicalIndicatorsSchema.optional(),
     m15: technicalIndicatorsSchema.optional(),

@@ -71,6 +71,28 @@ export function OptionsPanel() {
     queryKey: ["/api/options/unusual", symbol],
   });
 
+  interface MarketScanResult {
+    id: string;
+    symbol: string;
+    currentPrice: number;
+    changePercent: number;
+    volume: number;
+    optionType: "call" | "put";
+    strike: number;
+    expiration: string;
+    premium: number;
+    impliedVolatility: number;
+    score: number;
+    riskReward: number;
+    strategy: string;
+    reasoning: string;
+  }
+
+  const { data: marketScan, isLoading: marketScanLoading, refetch: refetchMarketScan } = useQuery<{ results: MarketScanResult[] }>({
+    queryKey: ["/api/options/market-scan"],
+    staleTime: 0,
+  });
+
   const handleSearch = () => {
     const newSymbol = searchInput.toUpperCase().trim();
     setSymbol(newSymbol);
@@ -289,6 +311,10 @@ export function OptionsPanel() {
           </TabsTrigger>
           <TabsTrigger value="unusual" data-testid="tab-options-unusual">
             Unusual Activity
+          </TabsTrigger>
+          <TabsTrigger value="market-scan" data-testid="tab-options-market-scan">
+            <Search className="w-4 h-4 mr-1.5" />
+            Market Scan
           </TabsTrigger>
         </TabsList>
 
@@ -816,6 +842,104 @@ export function OptionsPanel() {
             <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
               <AlertCircle className="w-8 h-8 mb-2" />
               <p>No unusual activity detected for {symbol}</p>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="market-scan">
+          <div className="flex items-center justify-between mb-4">
+            <p className="text-sm text-muted-foreground">
+              Live scan across top stocks for best options opportunities
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => refetchMarketScan()}
+              disabled={marketScanLoading}
+              data-testid="button-refresh-market-scan"
+            >
+              {marketScanLoading ? (
+                <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin mr-2" />
+              ) : (
+                <Search className="w-4 h-4 mr-2" />
+              )}
+              Refresh Scan
+            </Button>
+          </div>
+          {marketScanLoading ? (
+            <div className="flex items-center justify-center h-64">
+              <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : marketScan?.results && marketScan.results.length > 0 ? (
+            <ScrollArea className="h-[500px]">
+              <div className="space-y-3">
+                {marketScan.results.map((result) => (
+                  <Card key={result.id}>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between flex-wrap gap-4">
+                        <div className="flex items-center gap-4">
+                          <div>
+                            <p className="font-mono font-bold text-lg">{result.symbol}</p>
+                            <p className="text-sm text-muted-foreground">
+                              ${result.currentPrice.toFixed(2)}
+                              <span className={cn(
+                                "ml-2",
+                                result.changePercent > 0 ? "text-long" : "text-short"
+                              )}>
+                                {result.changePercent > 0 ? "+" : ""}{result.changePercent.toFixed(1)}%
+                              </span>
+                            </p>
+                          </div>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "font-mono",
+                              result.optionType === "call" ? "border-long text-long" : "border-short text-short"
+                            )}
+                          >
+                            {result.optionType.toUpperCase()} ${result.strike}
+                          </Badge>
+                          <Badge variant="secondary">{result.strategy}</Badge>
+                        </div>
+                        <div className="flex items-center gap-4 text-right">
+                          <div>
+                            <p className="text-xs text-muted-foreground">IV</p>
+                            <p className="font-mono font-semibold">{result.impliedVolatility.toFixed(0)}%</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-muted-foreground">Premium</p>
+                            <p className="font-mono font-semibold">${result.premium.toFixed(2)}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-muted-foreground">Score</p>
+                            <p className={cn(
+                              "font-mono font-bold",
+                              result.score >= 70 ? "text-long" : result.score >= 50 ? "text-foreground" : "text-short"
+                            )}>
+                              {result.score.toFixed(0)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      <p className="text-sm text-muted-foreground mt-3 border-t border-border/50 pt-3">
+                        {result.reasoning}
+                      </p>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </ScrollArea>
+          ) : (
+            <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
+              <Search className="w-8 h-8 mb-2" />
+              <p>No market scan results available</p>
+              <Button
+                variant="outline"
+                className="mt-4"
+                onClick={() => refetchMarketScan()}
+                data-testid="button-run-market-scan"
+              >
+                Run Market Scan
+              </Button>
             </div>
           )}
         </TabsContent>

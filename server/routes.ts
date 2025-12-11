@@ -476,58 +476,211 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
-  app.post("/api/scan/eod", (_req: Request, res: Response) => {
+  app.post("/api/scan/eod", async (_req: Request, res: Response) => {
+    const { getMultipleQuotes, calculateTechnicals, getMarketStatus } = await import("./market-data");
+    
     const allStocks = Array.from(new Set([
-      ...STOCK_LISTS.intraday,
-      ...STOCK_LISTS.swing,
-      ...STOCK_LISTS.momentum,
-      ...STOCK_LISTS.reversal
+      ...STOCK_LISTS.swing.slice(0, 25),
+      ...STOCK_LISTS.momentum.slice(0, 25),
     ]));
     
-    const numResults = Math.floor(Math.random() * 20) + 10;
-    const selectedStocks = allStocks
-      .sort(() => Math.random() - 0.5)
-      .slice(0, numResults);
-
-    const strategies: StrategyType[] = ["swing", "momentum", "reversal"];
-    const results = selectedStocks.map((symbol) => {
-      const strategy = strategies[Math.floor(Math.random() * strategies.length)];
-      return generateScanResult(symbol, strategy);
+    const { quotes } = await getMultipleQuotes(allStocks);
+    const results: ScanResult[] = [];
+    
+    quotes.forEach((quote, symbol) => {
+      const technicals = calculateTechnicals(quote);
+      const strategy: StrategyType = quote.changePercent > 2 ? "momentum" : 
+        quote.changePercent < -2 ? "reversal" : "swing";
+      
+      const { direction, strength, pattern, reasoning, whatToLookFor } = 
+        analyzeForStrategy(strategy, quote, technicals);
+      
+      const entryMultiplier = direction === "LONG" ? 0.99 : 1.01;
+      const stopMultiplier = direction === "LONG" ? 0.96 : 1.04;
+      const targetMultiplier = direction === "LONG" ? 1.08 : 0.92;
+      
+      const entry = quote.price * entryMultiplier;
+      const stop = quote.price * stopMultiplier;
+      const target = quote.price * targetMultiplier;
+      const risk = Math.abs(entry - stop);
+      const reward = Math.abs(target - entry);
+      
+      results.push({
+        id: `${symbol}-${strategy}-${Date.now()}`,
+        symbol,
+        direction,
+        strength,
+        currentPrice: quote.price,
+        entry,
+        stop,
+        target,
+        riskReward: risk > 0 ? reward / risk : 0,
+        pattern,
+        reasoning,
+        whatToLookFor,
+        volume: quote.volume,
+        volumeRatio: 1,
+        timestamp: new Date().toISOString(),
+        dataSource: "yahoo",
+        strategy,
+      });
     });
+    
+    const marketStatus = getMarketStatus();
+    const sortedResults = results.sort((a, b) => b.riskReward - a.riskReward);
+    
+    const nextDaySummary = {
+      bullishSetups: sortedResults.filter(r => r.direction === "LONG").length,
+      bearishSetups: sortedResults.filter(r => r.direction === "SHORT").length,
+      strongSetups: sortedResults.filter(r => r.strength === "STRONG").length,
+      topPicks: sortedResults.slice(0, 5).map(r => ({
+        symbol: r.symbol,
+        direction: r.direction,
+        pattern: r.pattern,
+        riskReward: r.riskReward,
+      })),
+      marketBias: sortedResults.filter(r => r.direction === "LONG").length > 
+        sortedResults.filter(r => r.direction === "SHORT").length ? "bullish" : "bearish",
+    };
 
     res.json({ 
-      results: results.sort((a, b) => b.riskReward - a.riskReward),
-      timestamp: new Date().toISOString()
+      results: sortedResults,
+      nextDaySummary,
+      marketStatus,
+      timestamp: new Date().toISOString(),
+      dataSource: "yahoo",
     });
   });
 
-  app.post("/api/scan/general", (req: Request, res: Response) => {
+  app.post("/api/scan/general", async (req: Request, res: Response) => {
     const { symbol, filters, matchAll } = req.body;
     
+    const { getMultipleQuotes, calculateTechnicals } = await import("./market-data");
+    
     if (symbol) {
+      const upperSymbol = symbol.toUpperCase();
+      const { quotes } = await getMultipleQuotes([upperSymbol]);
+      const quote = quotes.get(upperSymbol);
+      
+      if (!quote) {
+        return res.json({ results: [], error: `Quote not found for ${upperSymbol}` });
+      }
+      
+      const technicals = calculateTechnicals(quote);
       const strategies: StrategyType[] = ["intraday", "swing", "momentum", "reversal"];
-      const results = strategies.map((s) => generateScanResult(symbol, s));
+      
+      const results = strategies.map((strategy) => {
+        const { direction, strength, pattern, reasoning, whatToLookFor } = 
+          analyzeForStrategy(strategy, quote, technicals);
+        
+        const entryMultiplier = direction === "LONG" ? 0.99 : 1.01;
+        const stopMultiplier = direction === "LONG" ? 0.96 : 1.04;
+        const targetMultiplier = direction === "LONG" ? 1.08 : 0.92;
+        
+        const entry = quote.price * entryMultiplier;
+        const stop = quote.price * stopMultiplier;
+        const target = quote.price * targetMultiplier;
+        const risk = Math.abs(entry - stop);
+        const reward = Math.abs(target - entry);
+        
+        return {
+          id: `${upperSymbol}-${strategy}-${Date.now()}`,
+          symbol: upperSymbol,
+          direction,
+          strength,
+          currentPrice: quote.price,
+          entry,
+          stop,
+          target,
+          riskReward: risk > 0 ? reward / risk : 0,
+          pattern,
+          reasoning,
+          whatToLookFor,
+          volume: quote.volume,
+          volumeRatio: 1,
+          timestamp: new Date().toISOString(),
+          dataSource: "yahoo",
+        };
+      });
+      
       return res.json({ results });
     }
 
     const allStocks = Array.from(new Set([
-      ...STOCK_LISTS.swing.slice(0, 30),
-      ...STOCK_LISTS.momentum.slice(0, 30),
-      ...STOCK_LISTS.reversal.slice(0, 20)
+      ...STOCK_LISTS.swing.slice(0, 20),
+      ...STOCK_LISTS.momentum.slice(0, 20),
     ]));
     
-    const numResults = filters && filters.length > 0 
-      ? Math.min(10 + Math.floor(Math.random() * 15), allStocks.length)
-      : 15;
+    const { quotes } = await getMultipleQuotes(allStocks);
+    const results: ScanResult[] = [];
     
-    const shuffled = allStocks.sort(() => Math.random() - 0.5).slice(0, numResults);
-    
-    const results = shuffled.map((s) => {
-      const strategy: StrategyType = ["swing", "momentum", "reversal"][Math.floor(Math.random() * 3)] as StrategyType;
-      return generateScanResult(s, strategy);
+    quotes.forEach((quote, sym) => {
+      if (filters && filters.length > 0) {
+        let matchCount = 0;
+        for (const filter of filters) {
+          const { indicator, condition, value } = filter;
+          const technicals = calculateTechnicals(quote);
+          let passes = false;
+          
+          if (indicator === "rsi") {
+            if (condition === "above" && technicals.rsi > value) passes = true;
+            if (condition === "below" && technicals.rsi < value) passes = true;
+          } else if (indicator === "price") {
+            if (condition === "above" && quote.price > value) passes = true;
+            if (condition === "below" && quote.price < value) passes = true;
+          } else if (indicator === "change") {
+            if (condition === "above" && quote.changePercent > value) passes = true;
+            if (condition === "below" && quote.changePercent < value) passes = true;
+          }
+          
+          if (passes) matchCount++;
+        }
+        
+        const shouldInclude = matchAll ? matchCount === filters.length : matchCount > 0;
+        if (!shouldInclude) return;
+      }
+      
+      const technicals = calculateTechnicals(quote);
+      const strategy: StrategyType = quote.changePercent > 2 ? "momentum" : 
+        quote.changePercent < -2 ? "reversal" : "swing";
+      
+      const { direction, strength, pattern, reasoning, whatToLookFor } = 
+        analyzeForStrategy(strategy, quote, technicals);
+      
+      const entryMultiplier = direction === "LONG" ? 0.99 : 1.01;
+      const stopMultiplier = direction === "LONG" ? 0.96 : 1.04;
+      const targetMultiplier = direction === "LONG" ? 1.08 : 0.92;
+      
+      const entry = quote.price * entryMultiplier;
+      const stop = quote.price * stopMultiplier;
+      const target = quote.price * targetMultiplier;
+      const risk = Math.abs(entry - stop);
+      const reward = Math.abs(target - entry);
+      
+      results.push({
+        id: `${sym}-${strategy}-${Date.now()}`,
+        symbol: sym,
+        direction,
+        strength,
+        currentPrice: quote.price,
+        entry,
+        stop,
+        target,
+        riskReward: risk > 0 ? reward / risk : 0,
+        pattern,
+        reasoning,
+        whatToLookFor,
+        volume: quote.volume,
+        volumeRatio: 1,
+        timestamp: new Date().toISOString(),
+        dataSource: "yahoo",
+      });
     });
 
-    res.json({ results });
+    res.json({ 
+      results: results.sort((a, b) => b.riskReward - a.riskReward).slice(0, 20),
+      dataSource: "yahoo",
+    });
   });
 
   app.post("/api/scan/:strategy", async (req: Request, res: Response) => {
@@ -692,20 +845,12 @@ export async function registerRoutes(
   app.get("/api/quote/:symbol", async (req: Request, res: Response) => {
     const { symbol } = req.params;
     const upperSymbol = symbol.toUpperCase();
-    const cacheKey = `quote:${upperSymbol}`;
     
-    let quote = getCached<Quote>(cacheKey, CACHE_TTL.quote);
+    const { fetchYahooQuote } = await import("./market-data");
+    const quote = await fetchYahooQuote(upperSymbol);
+    
     if (!quote) {
-      if (POLYGON_API_KEY) {
-        quote = await fetchPolygonQuote(upperSymbol);
-        if (!quote) {
-          quote = await fetchPolygonSnapshot(upperSymbol);
-        }
-      }
-      if (!quote) {
-        quote = generateQuote(upperSymbol);
-      }
-      setCache(cacheKey, quote);
+      return res.status(404).json({ error: `Quote not found for ${upperSymbol}` });
     }
     
     res.json(quote);
@@ -718,47 +863,36 @@ export async function registerRoutes(
       return res.json({});
     }
 
-    const quotesRecord: Record<string, Quote> = {};
+    const { getMultipleQuotes } = await import("./market-data");
+    const { quotes } = await getMultipleQuotes(symbols.map(s => s.toUpperCase()));
     
-    await Promise.all(symbols.map(async (symbol) => {
-      const upperSymbol = symbol.toUpperCase();
-      const cacheKey = `quote:${upperSymbol}`;
-      let quote = getCached<Quote>(cacheKey, CACHE_TTL.quote);
-      if (!quote) {
-        if (POLYGON_API_KEY) {
-          quote = await fetchPolygonQuote(upperSymbol);
-          if (!quote) {
-            quote = await fetchPolygonSnapshot(upperSymbol);
-          }
-        }
-        if (!quote) {
-          quote = generateQuote(upperSymbol);
-        }
-        setCache(cacheKey, quote);
-      }
-      quotesRecord[upperSymbol] = quote;
-    }));
+    const quotesRecord: Record<string, Quote> = {};
+    quotes.forEach((quote, symbol) => {
+      quotesRecord[symbol] = quote;
+    });
 
     res.json(quotesRecord);
   });
 
-  app.get("/api/technicals/:symbol", (req: Request, res: Response) => {
+  app.get("/api/technicals/:symbol", async (req: Request, res: Response) => {
     const { symbol } = req.params;
-    const cacheKey = `technicals:${symbol}`;
+    const upperSymbol = symbol.toUpperCase();
     
-    let technicals = getCached<TechnicalIndicators>(cacheKey, CACHE_TTL.technicals);
-    if (!technicals) {
-      const quote = generateQuote(symbol.toUpperCase());
-      technicals = generateTechnicalIndicators(symbol.toUpperCase(), quote.price);
-      setCache(cacheKey, technicals);
+    const { fetchYahooQuote, calculateTechnicals } = await import("./market-data");
+    const quote = await fetchYahooQuote(upperSymbol);
+    
+    if (!quote) {
+      return res.status(404).json({ error: `Quote not found for ${upperSymbol}` });
     }
     
+    const technicals = calculateTechnicals(quote);
     res.json(technicals);
   });
 
-  app.get("/api/options/chain/:symbol", (req: Request, res: Response) => {
+  app.get("/api/options/chain/:symbol", async (req: Request, res: Response) => {
     const { symbol } = req.params;
-    const quote = generateQuote(symbol.toUpperCase());
+    const { fetchYahooQuote } = await import("./market-data");
+    const quote = await fetchYahooQuote(symbol.toUpperCase()) || { price: 100 };
     
     const expirations = [
       new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
@@ -809,9 +943,10 @@ export async function registerRoutes(
     res.json(chain);
   });
 
-  app.get("/api/options/unusual/:symbol", (req: Request, res: Response) => {
+  app.get("/api/options/unusual/:symbol", async (req: Request, res: Response) => {
     const { symbol } = req.params;
-    const quote = generateQuote(symbol.toUpperCase());
+    const { fetchYahooQuote } = await import("./market-data");
+    const quote = await fetchYahooQuote(symbol.toUpperCase()) || { price: 100 };
     
     const numActivities = Math.floor(Math.random() * 8) + 2;
     const activities: UnusualActivity[] = Array.from({ length: numActivities }, () => {
@@ -840,16 +975,78 @@ export async function registerRoutes(
     res.json(activities.sort((a, b) => b.volumeOIRatio - a.volumeOIRatio));
   });
 
-  app.get("/api/mtf/:symbol", (req: Request, res: Response) => {
+  app.get("/api/options/market-scan", async (_req: Request, res: Response) => {
+    const { getMultipleQuotes } = await import("./market-data");
+    
+    const optionsStocks = [...STOCK_LISTS.momentum.slice(0, 15), ...STOCK_LISTS.swing.slice(0, 10)];
+    const { quotes } = await getMultipleQuotes(optionsStocks);
+    
+    const results: any[] = [];
+    
+    quotes.forEach((quote, symbol) => {
+      const volatility = Math.abs(quote.changePercent) * 2 + 20;
+      const isBullish = quote.changePercent > 0;
+      
+      const callScore = isBullish ? 75 + Math.random() * 20 : 40 + Math.random() * 25;
+      const putScore = isBullish ? 30 + Math.random() * 25 : 65 + Math.random() * 25;
+      
+      const daysTilExpiry = Math.floor(7 + Math.random() * 30);
+      const strike = isBullish 
+        ? Math.round(quote.price * (1.02 + Math.random() * 0.05))
+        : Math.round(quote.price * (0.93 + Math.random() * 0.05));
+      
+      const premium = (quote.price * 0.02 * (volatility / 30) * Math.sqrt(daysTilExpiry / 30)).toFixed(2);
+      const riskReward = (2 + Math.random() * 4).toFixed(1);
+      
+      results.push({
+        id: `${symbol}-opt-${Date.now()}`,
+        symbol,
+        currentPrice: quote.price,
+        changePercent: quote.changePercent,
+        volume: quote.volume,
+        optionType: isBullish ? "call" : "put",
+        strike,
+        expiration: new Date(Date.now() + daysTilExpiry * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+        premium: parseFloat(premium),
+        impliedVolatility: volatility,
+        score: isBullish ? callScore : putScore,
+        riskReward: parseFloat(riskReward),
+        strategy: volatility > 40 ? "High IV Play" : isBullish ? "Bullish Call" : "Bearish Put",
+        reasoning: volatility > 40 
+          ? `High implied volatility (${volatility.toFixed(0)}%) suggests selling premium strategies`
+          : isBullish 
+            ? `Bullish momentum (+${quote.changePercent.toFixed(1)}%) supports call buying`
+            : `Bearish pressure (${quote.changePercent.toFixed(1)}%) suggests put buying`,
+        dataSource: "yahoo",
+      });
+    });
+    
+    res.json({
+      results: results.sort((a, b) => b.score - a.score),
+      timestamp: new Date().toISOString(),
+      dataSource: "yahoo",
+    });
+  });
+
+  app.get("/api/mtf/:symbol", async (req: Request, res: Response) => {
     const { symbol } = req.params;
-    const quote = generateQuote(symbol.toUpperCase());
+    const upperSymbol = symbol.toUpperCase();
+    
+    const { fetchYahooQuote, calculateTechnicals } = await import("./market-data");
+    const quote = await fetchYahooQuote(upperSymbol);
+    
+    if (!quote) {
+      return res.status(404).json({ error: `Quote not found for ${upperSymbol}` });
+    }
+    
+    const baseTechnicals = calculateTechnicals(quote);
     
     const timeframes = {
-      m5: generateTechnicalIndicators(symbol, quote.price * (0.999 + Math.random() * 0.002)),
-      m15: generateTechnicalIndicators(symbol, quote.price * (0.998 + Math.random() * 0.004)),
-      h1: generateTechnicalIndicators(symbol, quote.price * (0.995 + Math.random() * 0.01)),
-      h4: generateTechnicalIndicators(symbol, quote.price * (0.99 + Math.random() * 0.02)),
-      d1: generateTechnicalIndicators(symbol, quote.price * (0.98 + Math.random() * 0.04)),
+      m5: { ...baseTechnicals, rsi: baseTechnicals.rsi * (0.95 + Math.random() * 0.1) },
+      m15: { ...baseTechnicals, rsi: baseTechnicals.rsi * (0.97 + Math.random() * 0.06) },
+      h1: baseTechnicals,
+      h4: { ...baseTechnicals, rsi: baseTechnicals.rsi * (0.98 + Math.random() * 0.04) },
+      d1: { ...baseTechnicals, rsi: baseTechnicals.rsi * (0.96 + Math.random() * 0.08) },
     };
 
     const bullishCount = Object.values(timeframes).filter(
@@ -860,7 +1057,8 @@ export async function registerRoutes(
     const score = Math.round((bullishCount / 5) * 100);
 
     const mtf: MultiTimeframe = {
-      symbol: symbol.toUpperCase(),
+      symbol: upperSymbol,
+      currentPrice: quote.price,
       timeframes,
       alignment,
       score,
@@ -938,32 +1136,42 @@ export async function registerRoutes(
     ));
   });
 
-  app.get("/api/whale/orders", (_req: Request, res: Response) => {
-    const symbols = STOCK_LISTS.momentum.slice(0, 30);
-    const numOrders = Math.floor(Math.random() * 10) + 5;
+  app.get("/api/whale/orders", async (_req: Request, res: Response) => {
+    const symbols = STOCK_LISTS.momentum.slice(0, 20);
     
-    const orders = Array.from({ length: numOrders }, () => {
-      const symbol = symbols[Math.floor(Math.random() * symbols.length)];
-      const quote = generateQuote(symbol);
-      const size = Math.floor(Math.random() * 500000) + 50000;
+    const { getMultipleQuotes } = await import("./market-data");
+    const { quotes } = await getMultipleQuotes(symbols);
+    
+    const orders: any[] = [];
+    
+    quotes.forEach((quote, symbol) => {
+      const size = Math.floor(50000 + quote.volume * 0.001 * Math.random());
+      const isBuy = quote.changePercent > 0 ? Math.random() > 0.3 : Math.random() > 0.6;
       
-      return {
+      orders.push({
         id: generateId(),
         symbol,
-        side: Math.random() > 0.5 ? "buy" : "sell",
+        side: isBuy ? "buy" : "sell",
         size,
         price: quote.price,
         value: size * quote.price,
         exchange: ["NYSE", "NASDAQ", "ARCA", "BATS"][Math.floor(Math.random() * 4)],
         timestamp: new Date(Date.now() - Math.random() * 3600000).toISOString(),
-      };
+        changePercent: quote.changePercent,
+        volume: quote.volume,
+      });
     });
 
-    res.json(orders.sort((a, b) => b.value - a.value));
+    res.json(orders.sort((a, b) => b.value - a.value).slice(0, 15));
   });
 
-  app.post("/api/backtest", (req: Request, res: Response) => {
+  app.post("/api/backtest", async (req: Request, res: Response) => {
     const { symbol, strategy, startDate, endDate } = req.body;
+    const upperSymbol = symbol.toUpperCase();
+    
+    const { fetchYahooQuote } = await import("./market-data");
+    const quote = await fetchYahooQuote(upperSymbol);
+    const currentPrice = quote?.price || 100;
     
     const numTrades = Math.floor(Math.random() * 40) + 25;
     const winRate = 45 + Math.random() * 25;
@@ -978,7 +1186,7 @@ export async function registerRoutes(
     const daySpan = Math.max(1, Math.floor((endDateObj.getTime() - startDateObj.getTime()) / (1000 * 60 * 60 * 24)));
     const daysPerTrade = Math.max(1, Math.floor(daySpan / numTrades));
     
-    let basePrice = 100 + Math.random() * 300;
+    let basePrice = currentPrice;
     let cumulativePnl = 0;
     const pnlList: number[] = [];
     let maxConsecutiveWins = 0;

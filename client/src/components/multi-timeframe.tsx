@@ -186,6 +186,9 @@ export function MultiTimeframePanel() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-2xl font-mono font-bold">{data.symbol}</h3>
+                  {data.currentPrice && (
+                    <p className="text-lg font-mono text-foreground">${data.currentPrice.toFixed(2)}</p>
+                  )}
                   <p className="text-sm text-muted-foreground">Timeframe Alignment Analysis</p>
                 </div>
                 <div className="text-right">

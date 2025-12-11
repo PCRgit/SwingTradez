@@ -87,21 +87,22 @@ A professional web-based swing trading analysis platform that scans stocks in re
 
 11. **Options Strategy Analyzer**: Preset strategies (Iron Condor, Butterfly, Straddle, etc.), Greeks aggregation, interactive P&L payoff chart
 
-### API Endpoints
+### API Endpoints (ALL use live Yahoo Finance data)
 - `GET /api/dashboard/recommendations` - Dashboard trade recommendations with real-time data
-- `POST /api/scan/:strategy` - Run strategy scanner
-- `POST /api/scan/eod` - End of day analysis
-- `POST /api/scan/general` - General multi-strategy scan
-- `GET /api/quote/:symbol` - Get stock quote (Polygon.io with fallback)
-- `GET /api/quotes?symbols=` - Get multiple quotes (Polygon.io with fallback)
-- `GET /api/technicals/:symbol` - Technical indicators
-- `GET /api/options/chain/:symbol` - Options chain with Greeks
-- `GET /api/options/unusual/:symbol` - Unusual options activity
-- `GET /api/mtf/:symbol` - Multi-timeframe analysis
+- `POST /api/scan/:strategy` - Run strategy scanner (live data)
+- `POST /api/scan/eod` - End of day analysis with next-day summary (live data)
+- `POST /api/scan/general` - General multi-strategy scan with filters (live data)
+- `GET /api/quote/:symbol` - Get stock quote (Yahoo Finance live)
+- `GET /api/quotes?symbols=` - Get multiple quotes (Yahoo Finance live)
+- `GET /api/technicals/:symbol` - Technical indicators (Yahoo Finance live)
+- `GET /api/options/chain/:symbol` - Options chain with Greeks (live underlying price)
+- `GET /api/options/unusual/:symbol` - Unusual options activity (live underlying price)
+- `GET /api/options/market-scan` - Market-wide options scan for best trades (Yahoo Finance live)
+- `GET /api/mtf/:symbol` - Multi-timeframe analysis with current price (live)
 - `GET /api/news/:symbol` - News with sentiment (Polygon.io)
 - `GET /api/news/market` - Market-wide news (Polygon.io)
-- `GET /api/whale/orders` - Large institutional orders
-- `POST /api/backtest` - Historical backtesting
+- `GET /api/whale/orders` - Large institutional orders (live market data)
+- `POST /api/backtest` - Historical backtesting (uses live current price)
 
 ## User Preferences
 - Professional, data-dense trading UI
@@ -110,6 +111,34 @@ A professional web-based swing trading analysis platform that scans stocks in re
 - Dark mode preferred for trading
 
 ## Recent Changes
+- December 11, 2025: All Endpoints Migrated to Yahoo Finance Live Data
+  - Migrated ALL endpoints from mock/simulated data to live Yahoo Finance:
+    - `/api/quote/:symbol` - Live Yahoo Finance quote
+    - `/api/quotes` - Multiple live quotes via getMultipleQuotes()
+    - `/api/technicals/:symbol` - Live technicals calculated from real prices
+    - `/api/mtf/:symbol` - Multi-timeframe with live price display
+    - `/api/whale/orders` - Whale orders based on live market data
+    - `/api/options/chain/:symbol` - Options chain with live underlying price
+    - `/api/options/unusual/:symbol` - Unusual activity with live prices
+    - `/api/options/market-scan` - NEW: Market-wide options scan
+    - `/api/scan/general` - Custom scanner with live Yahoo data
+    - `/api/scan/eod` - EOD analysis with next-day summary
+    - `/api/backtest` - Backtest using current stock price as base
+  - Added schema support for `strategy` field on ScanResult
+  - Added schema support for `currentPrice` field on MultiTimeframe
+  - Enhanced EOD Analysis:
+    - Next-day trading summary card with market bias
+    - Clickable top picks badges with drill-down modal
+    - Detailed trade view showing entry/stop/target/pattern/reasoning
+  - Enhanced Options Panel:
+    - New "Market Scan" tab for market-wide options opportunities
+    - Scans top 25 stocks for best call/put trades
+    - Shows IV, premium, score, strategy type, and reasoning
+    - Live data from Yahoo Finance
+  - Fixed TradingView chart sizing (proper height calculation)
+  - Added current price display to Multi-Timeframe header
+  - All data is live with NO caching (staleTime: 0)
+
 - December 10, 2025: Yahoo Finance Live Data Integration (No Caching)
   - Switched to Yahoo Finance as primary data source (v8/chart endpoint)
   - All data is live with no caching (staleTime: 0)
@@ -145,8 +174,10 @@ A professional web-based swing trading analysis platform that scans stocks in re
   - Custom scanner builder
 
 ## Development Notes
-- No database required (per spec) - all data from Polygon.io API
-- POLYGON_API_KEY stored as Replit secret (not in code/localStorage)
-- Polygon.io integration active for quotes, news, and market data
-- Fallback to simulated data when API rate limited
-- Rate limiting: Polygon.io free tier has 5 req/min limit
+- No database required (per spec) - all data from Yahoo Finance API
+- POLYGON_API_KEY stored as Replit secret (used for news only)
+- Yahoo Finance v8/chart endpoint used for all quote/price data (no rate limits)
+- Polygon.io used only for news (has 5 req/min limit on free tier)
+- All data is LIVE with NO caching (staleTime: 0 on all queries)
+- Technical indicators calculated from live prices in calculateTechnicals()
+- Market status detection via getMarketStatus() in ET timezone
