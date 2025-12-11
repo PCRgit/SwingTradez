@@ -2,6 +2,76 @@ import type { Quote, TechnicalIndicators } from "@shared/schema";
 
 export type MarketStatus = "pre-market" | "open" | "after-hours" | "closed";
 
+export const US_MARKET_STOCKS = [
+  // Technology - Large Cap
+  "AAPL", "MSFT", "GOOGL", "GOOG", "AMZN", "NVDA", "META", "TSLA", "AMD", "NFLX",
+  "CRM", "ORCL", "INTC", "QCOM", "AVGO", "ADBE", "CSCO", "IBM", "TXN", "MU",
+  "AMAT", "LRCX", "KLAC", "MRVL", "SNPS", "CDNS", "ADI", "NXPI", "MCHP", "ON",
+  // Technology - Growth & Cloud
+  "PLTR", "SNOW", "NET", "DDOG", "ZS", "CRWD", "OKTA", "MDB", "PANW", "FTNT",
+  "NOW", "WDAY", "TEAM", "SPLK", "DOCU", "TWLO", "ZM", "ROKU", "SNAP", "PINS",
+  // Fintech & Payments
+  "PYPL", "SQ", "COIN", "SHOP", "AFRM", "BILL", "SOFI", "HOOD", "V", "MA", "AXP",
+  // Transportation & EV
+  "UBER", "LYFT", "RIVN", "LCID", "NIO", "XPEV", "LI", "FSR", "F", "GM", "TM",
+  // Consumer & Retail
+  "DIS", "CMCSA", "NFLX", "WMT", "TGT", "COST", "HD", "LOW", "AMZN", "BABA",
+  "JD", "PDD", "ETSY", "EBAY", "W", "CHWY", "CHEWY", "DLTR", "DG", "ROST",
+  // Airlines & Travel
+  "DAL", "UAL", "AAL", "LUV", "ALK", "JBLU", "BA", "RTX", "LMT", "NOC", "GD",
+  // Banks & Financial
+  "JPM", "GS", "MS", "BAC", "WFC", "C", "USB", "PNC", "TFC", "SCHW", "BLK", "BX",
+  // Energy
+  "XOM", "CVX", "COP", "EOG", "SLB", "OXY", "HAL", "DVN", "MPC", "VLO", "PSX",
+  // Healthcare & Pharma
+  "PFE", "JNJ", "UNH", "MRK", "ABBV", "LLY", "BMY", "AMGN", "GILD", "REGN",
+  "VRTX", "MRNA", "BNTX", "ZTS", "ISRG", "DXCM", "IDXX", "EW", "SYK", "BDX",
+  // Biotech
+  "BIIB", "SGEN", "ALNY", "EXEL", "BMRN", "INCY", "RARE", "ARWR", "CRSP", "EDIT",
+  // REITs & Real Estate
+  "AMT", "PLD", "CCI", "EQIX", "SPG", "O", "DLR", "PSA", "AVB", "EQR",
+  // Industrials
+  "CAT", "DE", "HON", "UPS", "FDX", "MMM", "GE", "RTX", "EMR", "ETN",
+  // Materials
+  "LIN", "APD", "SHW", "ECL", "DD", "FCX", "NEM", "CLF", "X", "AA",
+  // Consumer Staples
+  "PG", "KO", "PEP", "WMT", "COST", "MDLZ", "CL", "KHC", "GIS", "K",
+  // Semiconductors
+  "TSM", "ASML", "ARM", "SMCI", "DELL", "HPQ", "HPE",
+  // Cannabis & Alternative
+  "TLRY", "CGC", "ACB", "CRON", "SNDL",
+  // SPACs & Recent IPOs
+  "IONQ", "RKLB", "JOBY", "LILM", "EVTL",
+  // Crypto-related
+  "MARA", "RIOT", "MSTR", "HUT", "CLSK",
+  // Small Cap Growth
+  "SOFI", "OPEN", "UPST", "LMND", "ROOT", "CLOV", "WISH", "SPCE", "BABA",
+  // Additional High Volume
+  "SOXL", "TQQQ", "SQQQ", "SPY", "QQQ", "IWM", "XLF", "XLE", "XLK", "XLV",
+  // Gaming & Entertainment
+  "EA", "ATVI", "TTWO", "RBLX", "U", "DKNG", "PENN", "MGM", "LVS", "WYNN",
+  // Telecom
+  "T", "VZ", "TMUS", "LUMN", "FYBR",
+  // Food & Beverage
+  "MCD", "SBUX", "CMG", "DPZ", "YUM", "QSR", "WING", "CAVA",
+  // Insurance
+  "BRK.B", "AIG", "MET", "PRU", "ALL", "TRV", "CB", "PGR",
+  // Utilities
+  "NEE", "DUK", "SO", "D", "AEP", "XEL", "ED", "EXC",
+  // Automotive
+  "TSLA", "F", "GM", "TM", "HMC", "STLA", "RACE", "RIVN", "LCID",
+  // Aerospace
+  "BA", "LMT", "RTX", "NOC", "GD", "TXT", "HII", "LHX",
+  // Media & Streaming
+  "DIS", "NFLX", "WBD", "PARA", "FOX", "FOXA", "NYT", "SPOT",
+  // E-commerce
+  "AMZN", "BABA", "JD", "PDD", "SE", "MELI", "CPNG",
+];
+
+export function getMarketStockList(): string[] {
+  return Array.from(new Set(US_MARKET_STOCKS));
+}
+
 export function getMarketStatus(): { status: MarketStatus; message: string; nextOpen?: string } {
   const now = new Date();
   const nyTime = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" }));
@@ -280,15 +350,11 @@ export async function fetchAfterMarketMovers(): Promise<{
   isAfterHours: boolean;
   hasExtendedData: boolean;
   extendedDataCount: number;
+  totalScanned: number;
 }> {
-  const majorStocks = [
-    "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "AMD", "NFLX", "CRM",
-    "ORCL", "INTC", "QCOM", "AVGO", "ADBE", "PYPL", "SHOP", "COIN", "PLTR",
-    "UBER", "LYFT", "DIS", "BA", "JPM", "GS", "BAC", "WFC", "V", "MA",
-    "XOM", "CVX", "COP", "PFE", "JNJ", "UNH", "MRK", "ABBV", "LLY", "BMY"
-  ];
+  const allStocks = getMarketStockList();
   
-  const extendedQuotes = await fetchExtendedQuotes(majorStocks);
+  const extendedQuotes = await fetchExtendedQuotes(allStocks);
   const allQuotes = Array.from(extendedQuotes.values()).filter(q => q.price > 0);
   
   const marketStatus = getMarketStatus();
@@ -422,6 +488,7 @@ export async function fetchAfterMarketMovers(): Promise<{
     isAfterHours,
     hasExtendedData: hasAnyExtendedData,
     extendedDataCount,
+    totalScanned: allQuotes.length,
   };
 }
 

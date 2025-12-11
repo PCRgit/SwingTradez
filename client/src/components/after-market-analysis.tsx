@@ -41,6 +41,22 @@ interface TomorrowPlan {
   timeframe: string;
 }
 
+interface MarketNewsItem {
+  title: string;
+  sentiment: "positive" | "negative" | "neutral";
+  source: string;
+  url: string;
+  tickers: string[];
+  publishedAt: string;
+}
+
+interface ScanStats {
+  totalScanned: number;
+  gainersFound: number;
+  losersFound: number;
+  newsAnalyzed: number;
+}
+
 interface AfterMarketData {
   gainers: AfterMarketMover[];
   losers: AfterMarketMover[];
@@ -50,6 +66,8 @@ interface AfterMarketData {
     summary: string;
     keyFactors: string[];
   };
+  marketNews?: MarketNewsItem[];
+  scanStats?: ScanStats;
   timestamp: string;
 }
 
@@ -143,6 +161,27 @@ export function AfterMarketAnalysis() {
         </Button>
       </div>
 
+      {data?.scanStats && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Card className="p-3">
+            <div className="text-xs text-muted-foreground">Stocks Scanned</div>
+            <div className="text-2xl font-bold font-mono">{data.scanStats.totalScanned}</div>
+          </Card>
+          <Card className="p-3">
+            <div className="text-xs text-muted-foreground">Gainers Found</div>
+            <div className="text-2xl font-bold font-mono text-long">{data.scanStats.gainersFound}</div>
+          </Card>
+          <Card className="p-3">
+            <div className="text-xs text-muted-foreground">Losers Found</div>
+            <div className="text-2xl font-bold font-mono text-short">{data.scanStats.losersFound}</div>
+          </Card>
+          <Card className="p-3">
+            <div className="text-xs text-muted-foreground">News Analyzed</div>
+            <div className="text-2xl font-bold font-mono">{data.scanStats.newsAnalyzed}</div>
+          </Card>
+        </div>
+      )}
+
       {data?.marketOutlook && (
         <Card>
           <CardHeader className="pb-2">
@@ -169,6 +208,60 @@ export function AfterMarketAnalysis() {
                   <Lightbulb className="w-3 h-3 mr-1" />
                   {factor}
                 </Badge>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {data?.marketNews && data.marketNews.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4" />
+              Market-Moving News
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {data.marketNews.slice(0, 5).map((news, i) => (
+                <a
+                  key={i}
+                  href={news.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start gap-2 p-2 rounded-md bg-muted/30 hover-elevate"
+                  data-testid={`news-item-${i}`}
+                >
+                  <Badge 
+                    variant="secondary" 
+                    className={cn(
+                      "text-xs shrink-0",
+                      news.sentiment === "positive" ? "bg-long/20 text-long" :
+                      news.sentiment === "negative" ? "bg-short/20 text-short" :
+                      ""
+                    )}
+                  >
+                    {news.sentiment === "positive" ? <TrendingUp className="w-3 h-3" /> : 
+                     news.sentiment === "negative" ? <TrendingDown className="w-3 h-3" /> :
+                     <Activity className="w-3 h-3" />}
+                  </Badge>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium line-clamp-2">{news.title}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className="text-xs text-muted-foreground">{news.source}</span>
+                      {news.tickers.length > 0 && (
+                        <div className="flex gap-1">
+                          {news.tickers.slice(0, 3).map(t => (
+                            <Badge key={t} variant="outline" className="text-xs py-0 px-1 font-mono">
+                              {t}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </a>
               ))}
             </div>
           </CardContent>

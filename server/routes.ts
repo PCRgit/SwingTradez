@@ -1069,19 +1069,36 @@ export async function registerRoutes(
   });
 
   app.get("/api/after-market/analysis", async (_req: Request, res: Response) => {
-    const { fetchAfterMarketMovers, fetchMarketMovers, getMultipleQuotes } = await import("./market-data");
+    const { fetchAfterMarketMovers, fetchMarketMovers, getMultipleQuotes, getMarketStockList } = await import("./market-data");
     
-    const afterMarketData = await fetchAfterMarketMovers();
-    const marketMovers = await fetchMarketMovers();
+    const [afterMarketData, marketMovers, marketNews] = await Promise.all([
+      fetchAfterMarketMovers(),
+      fetchMarketMovers(),
+      fetchPolygonNews(undefined, 30),
+    ]);
     
     const afterHoursGainers = afterMarketData.afterHoursGainers || [];
     const afterHoursLosers = afterMarketData.afterHoursLosers || [];
+    const totalScanned = afterMarketData.totalScanned || 0;
+    
+    const newsSymbolMentions = new Map<string, { count: number; sentiment: string; headlines: string[] }>();
+    for (const news of marketNews) {
+      const tickersInNews = news.symbols || [];
+      for (const ticker of tickersInNews) {
+        const existing = newsSymbolMentions.get(ticker) || { count: 0, sentiment: "neutral", headlines: [] };
+        existing.count++;
+        if (news.sentiment === "positive") existing.sentiment = "positive";
+        else if (news.sentiment === "negative" && existing.sentiment !== "positive") existing.sentiment = "negative";
+        existing.headlines.push(news.title || "");
+        newsSymbolMentions.set(ticker, existing);
+      }
+    }
     
     const allSymbols = [
-      ...afterHoursGainers.slice(0, 10).map((g: any) => g.symbol),
-      ...afterHoursLosers.slice(0, 10).map((l: any) => l.symbol),
-      ...marketMovers.gainers.slice(0, 5).map((g: any) => g.symbol),
-      ...marketMovers.losers.slice(0, 5).map((l: any) => l.symbol),
+      ...afterHoursGainers.slice(0, 15).map((g: any) => g.symbol),
+      ...afterHoursLosers.slice(0, 15).map((l: any) => l.symbol),
+      ...marketMovers.gainers.slice(0, 10).map((g: any) => g.symbol),
+      ...marketMovers.losers.slice(0, 10).map((l: any) => l.symbol),
     ];
     const uniqueSymbols = Array.from(new Set(allSymbols));
     const quotesResult = await getMultipleQuotes(uniqueSymbols);
@@ -1089,10 +1106,15 @@ export async function registerRoutes(
     
     const tomorrowPlan: any[] = [];
     
-    for (const gainer of afterHoursGainers.slice(0, 6)) {
+    for (const gainer of afterHoursGainers.slice(0, 8)) {
       const quote = quotes.get(gainer.symbol);
       const change = gainer.changePercent;
       const price = gainer.price;
+      
+      const newsInfo = newsSymbolMentions.get(gainer.symbol);
+      const hasNewsDriver = newsInfo && newsInfo.count > 0;
+      const newsSentiment = newsInfo?.sentiment || "neutral";
+      const newsHeadline = newsInfo?.headlines?.[0] || "";
       
       let action: "BUY" | "WATCH" | "AVOID" = "WATCH";
       let strategy = "Momentum";
@@ -1103,21 +1125,23 @@ export async function registerRoutes(
       if (change > 5) {
         action = "BUY";
         strategy = "Gap & Go";
-        confidence = Math.min(90, 70 + change);
+        confidence = Math.min(95, 70 + change + (hasNewsDriver ? 10 : 0));
         catalysts = ["Strong after-hours momentum", "Volume confirmation needed"];
-        reasoning = `${gainer.symbol} surged ${change.toFixed(1)}% after hours. Look for continuation at open with volume. Enter on pullback to VWAP or first 5-min high break.`;
+        if (hasNewsDriver) catalysts.push(`News catalyst: ${newsHeadline.slice(0, 50)}...`);
+        reasoning = `${gainer.symbol} surged ${change.toFixed(1)}% after hours.${hasNewsDriver ? ` NEWS: "${newsHeadline.slice(0, 80)}..."` : ""} Look for continuation at open with volume. Enter on pullback to VWAP or first 5-min high break.`;
       } else if (change > 2) {
-        action = "WATCH";
+        action = hasNewsDriver && newsSentiment === "positive" ? "BUY" : "WATCH";
         strategy = "Momentum Swing";
-        confidence = Math.min(80, 55 + change * 3);
+        confidence = Math.min(85, 55 + change * 3 + (hasNewsDriver ? 8 : 0));
         catalysts = ["Moderate momentum", "Wait for open confirmation"];
-        reasoning = `${gainer.symbol} up ${change.toFixed(1)}% after hours. Solid setup if it holds gains at open. Watch for pullback entry near support.`;
+        if (hasNewsDriver) catalysts.push(`Positive news flow`);
+        reasoning = `${gainer.symbol} up ${change.toFixed(1)}% after hours.${hasNewsDriver ? ` News driving action.` : ""} Solid setup if it holds gains at open. Watch for pullback entry near support.`;
       } else {
         action = "WATCH";
         strategy = "Swing Trade";
-        confidence = 50;
+        confidence = 50 + (hasNewsDriver ? 5 : 0);
         catalysts = ["Minor movement", "Need more confirmation"];
-        reasoning = `${gainer.symbol} showing ${change.toFixed(1)}% gain. Not strong enough for immediate action - add to watchlist for potential breakout.`;
+        reasoning = `${gainer.symbol} showing ${change.toFixed(1)}% gain.${hasNewsDriver ? ` News activity detected.` : ""} Not strong enough for immediate action - add to watchlist for potential breakout.`;
       }
       
       const entry = price * (action === "BUY" ? 0.99 : 0.97);
@@ -1144,9 +1168,14 @@ export async function registerRoutes(
       });
     }
     
-    for (const loser of afterHoursLosers.slice(0, 4)) {
+    for (const loser of afterHoursLosers.slice(0, 5)) {
       const change = loser.changePercent;
       const price = loser.price;
+      
+      const newsInfo = newsSymbolMentions.get(loser.symbol);
+      const hasNewsDriver = newsInfo && newsInfo.count > 0;
+      const newsSentiment = newsInfo?.sentiment || "neutral";
+      const newsHeadline = newsInfo?.headlines?.[0] || "";
       
       let action: "BUY" | "SELL" | "WATCH" | "AVOID" = "WATCH";
       let strategy = "Reversal";
@@ -1155,17 +1184,19 @@ export async function registerRoutes(
       let reasoning = "";
       
       if (change < -7) {
-        action = "WATCH";
+        action = hasNewsDriver && newsSentiment === "negative" ? "AVOID" : "WATCH";
         strategy = "Oversold Bounce";
-        confidence = 65;
+        confidence = hasNewsDriver && newsSentiment === "negative" ? 40 : 65;
         catalysts = ["Deep oversold", "Wait for stabilization", "High risk/reward"];
-        reasoning = `${loser.symbol} dropped ${Math.abs(change).toFixed(1)}% after hours. Extremely oversold - wait for reversal candle tomorrow. High risk but potential 5-10% bounce.`;
+        if (hasNewsDriver) catalysts.push(`News: ${newsHeadline.slice(0, 40)}...`);
+        reasoning = `${loser.symbol} dropped ${Math.abs(change).toFixed(1)}% after hours.${hasNewsDriver ? ` NEWS: "${newsHeadline.slice(0, 60)}..."` : ""} ${newsSentiment === "negative" ? "Negative news driving selloff - wait for dust to settle." : "Extremely oversold - wait for reversal candle tomorrow. High risk but potential 5-10% bounce."}`;
       } else if (change < -4) {
         action = "WATCH";
         strategy = "Mean Reversion";
-        confidence = 60;
+        confidence = 60 - (hasNewsDriver && newsSentiment === "negative" ? 10 : 0);
         catalysts = ["Pullback opportunity", "Watch for support hold"];
-        reasoning = `${loser.symbol} down ${Math.abs(change).toFixed(1)}% - moderate pullback. If it holds key support at open, could see recovery. Wait for reversal confirmation.`;
+        if (hasNewsDriver) catalysts.push(`${newsSentiment} news flow`);
+        reasoning = `${loser.symbol} down ${Math.abs(change).toFixed(1)}% - moderate pullback.${hasNewsDriver ? ` News activity detected.` : ""} If it holds key support at open, could see recovery. Wait for reversal confirmation.`;
       } else {
         action = "AVOID";
         strategy = "Weak Setup";
@@ -1223,14 +1254,33 @@ export async function registerRoutes(
       keyFactors = ["Mixed signals", "Wait for confirmation", "Be patient with entries"];
     }
     
+    const topNewsItems = marketNews
+      .filter((n: NewsItem) => n.sentiment === "positive" || n.sentiment === "negative")
+      .slice(0, 6)
+      .map((n: NewsItem) => ({
+        title: n.title,
+        sentiment: n.sentiment,
+        source: n.source,
+        url: n.url,
+        tickers: n.symbols || [],
+        publishedAt: n.publishedAt,
+      }));
+    
     res.json({
-      gainers: afterHoursGainers.slice(0, 10),
-      losers: afterHoursLosers.slice(0, 10),
+      gainers: afterHoursGainers.slice(0, 15),
+      losers: afterHoursLosers.slice(0, 15),
       tomorrowPlan: tomorrowPlan.sort((a, b) => b.confidence - a.confidence),
       marketOutlook: {
         bias,
         summary,
         keyFactors,
+      },
+      marketNews: topNewsItems,
+      scanStats: {
+        totalScanned,
+        gainersFound: afterHoursGainers.length,
+        losersFound: afterHoursLosers.length,
+        newsAnalyzed: marketNews.length,
       },
       timestamp: new Date().toISOString(),
       dataSource: "yahoo",
