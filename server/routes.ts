@@ -1459,11 +1459,12 @@ export async function registerRoutes(
         return res.json({ evaluated: 0, updated: [] });
       }
 
-      const quotes = await getMultipleQuotes(symbols);
+      const quotesResult = await getMultipleQuotes(symbols);
+      const quotesMap = quotesResult.quotes;
       const updated: any[] = [];
 
       for (const trade of openTrades) {
-        const quote = quotes.find(q => q.symbol === trade.symbol);
+        const quote = quotesMap.get(trade.symbol);
         if (!quote) continue;
 
         const currentPrice = quote.price;

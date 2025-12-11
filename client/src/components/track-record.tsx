@@ -48,7 +48,7 @@ export function TrackRecord() {
 
   const evaluateMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest("/api/paper-trades/evaluate", { method: "POST" });
+      return await apiRequest("POST", "/api/paper-trades/evaluate");
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/paper-trades"] });

@@ -25,6 +25,7 @@ import { SmartAlerts } from "@/components/smart-alerts";
 import { BacktestPanel } from "@/components/backtest-panel";
 import { CustomScanner } from "@/components/custom-scanner";
 import { WatchlistPanel } from "@/components/watchlist-panel";
+import { TrackRecord } from "@/components/track-record";
 
 function TradingPlatform() {
   const [activeTab, setActiveTab] = useState<TabType>("dashboard");
@@ -90,6 +91,8 @@ function TradingPlatform() {
         return <BacktestPanel />;
       case "custom":
         return <CustomScanner />;
+      case "trackrecord":
+        return <TrackRecord />;
       default:
         return <Dashboard />;
     }

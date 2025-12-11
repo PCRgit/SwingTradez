@@ -3,7 +3,7 @@ import { TAB_CONFIG, type TabType } from "@shared/schema";
 import { 
   Home, Zap, TrendingUp, Rocket, RefreshCw, Settings, BarChart2, 
   Search, Calendar, Eye, Layers, Newspaper, LineChart, 
-  LayoutGrid, Fish, Bell, History, Sliders, Star 
+  LayoutGrid, Fish, Bell, History, Sliders, Star, Trophy 
 } from "lucide-react";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 
@@ -27,6 +27,7 @@ const iconMap = {
   History,
   Sliders,
   Star,
+  Trophy,
 };
 
 interface TabNavigationProps {
@@ -73,7 +74,7 @@ export function TabNavigation({ activeTab, onTabChange }: TabNavigationProps) {
                   )}
                   data-testid={`tab-${tab.id}`}
                 >
-                  <Icon className="w-4 h-4" />
+                  {Icon && <Icon className="w-4 h-4" />}
                   <span className="hidden md:inline">{tab.label}</span>
                 </button>
               </div>
