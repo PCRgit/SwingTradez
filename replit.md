@@ -127,6 +127,16 @@ A professional web-based swing trading analysis platform that scans stocks in re
 - Dark mode preferred for trading
 
 ## Recent Changes
+- December 11, 2025: Enhanced Watchlist, Research Tab & EOD Analysis
+  - Watchlist tab now fetches live stock quotes immediately after adding symbols
+  - Research tab enhanced with:
+    - Strategy Recommendation section based on technical analysis
+    - "What to Look For" actionable tips
+    - Related News section with sentiment badges from Polygon.io
+  - EOD Analysis enhanced to scan 200+ stocks across all strategies
+  - Results grid shows both Reasoning column and Track button
+  - Fixed news query to properly call /api/news/:symbol endpoint
+
 - December 11, 2025: Compact Horizontal Tabs & Track Trade Button
   - Redesigned tab navigation with compact flex-wrap layout (icons + labels)
   - All 19+ tabs visible without scrolling, wraps to 2 rows on smaller screens
@@ -134,7 +144,6 @@ A professional web-based swing trading analysis platform that scans stocks in re
   - Clicking Track creates a paper trade from the scan result
   - Tracked trades automatically appear in Track Record tab
   - Toast notifications confirm successful trade tracking
-  - Removed Reasoning column to make room for Track button
 
 - December 11, 2025: Authentication & Proven Track Record
   - Implemented Replit Auth with Google, GitHub, and Apple OAuth login
