@@ -4,7 +4,10 @@ import { type ScanResult, type StrategyType } from "@shared/schema";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ArrowUpDown, ArrowUp, ArrowDown, Download, FileText } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Download, FileText, Target } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface ResultsGridProps {
   results: ScanResult[];
@@ -27,8 +30,8 @@ const columns = [
   { key: "stop", label: "Stop", width: "w-20", numeric: true },
   { key: "target", label: "Target", width: "w-20", numeric: true },
   { key: "riskReward", label: "R:R", width: "w-16", numeric: true },
-  { key: "pattern", label: "Pattern", width: "w-36" },
-  { key: "reasoning", label: "Reasoning", width: "flex-1 min-w-[250px]" },
+  { key: "pattern", label: "Pattern", width: "w-28" },
+  { key: "action", label: "Track", width: "w-20" },
 ] as const;
 
 export function ResultsGrid({
@@ -41,6 +44,46 @@ export function ResultsGrid({
 }: ResultsGridProps) {
   const [sortField, setSortField] = useState<SortField>("riskReward");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+  const [trackedSymbols, setTrackedSymbols] = useState<Set<string>>(new Set());
+  const { toast } = useToast();
+
+  const trackTradeMutation = useMutation({
+    mutationFn: async (result: ScanResult) => {
+      return await apiRequest("POST", "/api/paper-trades", {
+        symbol: result.symbol,
+        direction: result.direction,
+        strategy: strategy,
+        entryPrice: result.entry,
+        stopPrice: result.stop,
+        targetPrice: result.target,
+        expectedRR: result.riskReward,
+        pattern: result.pattern,
+        reasoning: result.reasoning,
+        status: "open",
+      });
+    },
+    onSuccess: (_, result) => {
+      setTrackedSymbols(prev => new Set(prev).add(result.symbol));
+      queryClient.invalidateQueries({ queryKey: ["/api/paper-trades"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/performance"] });
+      toast({
+        title: "Trade Tracked",
+        description: `${result.symbol} added to your Track Record`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to track trade. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleTrackTrade = (e: React.MouseEvent, result: ScanResult) => {
+    e.stopPropagation();
+    trackTradeMutation.mutate(result);
+  };
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -115,22 +158,26 @@ export function ResultsGrid({
                       col.width
                     )}
                   >
-                    <button
-                      className="flex items-center gap-1 hover:text-foreground transition-colors"
-                      onClick={() => handleSort(col.key as SortField)}
-                      data-testid={`sort-${col.key}`}
-                    >
-                      {col.label}
-                      {sortField === col.key ? (
-                        sortDirection === "asc" ? (
-                          <ArrowUp className="w-3 h-3" />
+                    {col.key === "action" ? (
+                      <span>{col.label}</span>
+                    ) : (
+                      <button
+                        className="flex items-center gap-1 hover:text-foreground transition-colors"
+                        onClick={() => handleSort(col.key as SortField)}
+                        data-testid={`sort-${col.key}`}
+                      >
+                        {col.label}
+                        {sortField === col.key ? (
+                          sortDirection === "asc" ? (
+                            <ArrowUp className="w-3 h-3" />
+                          ) : (
+                            <ArrowDown className="w-3 h-3" />
+                          )
                         ) : (
-                          <ArrowDown className="w-3 h-3" />
-                        )
-                      ) : (
-                        <ArrowUpDown className="w-3 h-3 opacity-40" />
-                      )}
-                    </button>
+                          <ArrowUpDown className="w-3 h-3 opacity-40" />
+                        )}
+                      </button>
+                    )}
                   </th>
                 ))}
               </tr>
@@ -194,8 +241,17 @@ export function ResultsGrid({
                   <td className="px-3 py-2.5 text-sm truncate max-w-[140px]" title={result.pattern}>
                     {result.pattern}
                   </td>
-                  <td className="px-3 py-2.5 text-sm text-muted-foreground truncate max-w-[300px]" title={result.reasoning}>
-                    {result.reasoning}
+                  <td className="px-3 py-2.5">
+                    <Button
+                      size="sm"
+                      variant={trackedSymbols.has(result.symbol) ? "secondary" : "default"}
+                      onClick={(e) => handleTrackTrade(e, result)}
+                      disabled={trackedSymbols.has(result.symbol) || trackTradeMutation.isPending}
+                      data-testid={`button-track-${result.symbol}`}
+                    >
+                      <Target className="w-3 h-3 mr-1" />
+                      {trackedSymbols.has(result.symbol) ? "Tracked" : "Track"}
+                    </Button>
                   </td>
                 </tr>
               ))}
