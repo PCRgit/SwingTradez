@@ -1,9 +1,93 @@
 import { z } from "zod";
+import { sql } from "drizzle-orm";
+import {
+  index,
+  jsonb,
+  pgTable,
+  timestamp,
+  varchar,
+  real,
+  integer,
+  boolean,
+  text,
+} from "drizzle-orm/pg-core";
 
 export type StrategyType = "intraday" | "swing" | "momentum" | "reversal";
 export type Direction = "LONG" | "SHORT";
 export type Strength = "STRONG" | "MODERATE" | "WEAK";
-export type TabType = "dashboard" | StrategyType | "watchlist" | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom";
+export type TabType = "dashboard" | StrategyType | "watchlist" | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom" | "trackrecord";
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    sid: varchar("sid").primaryKey(),
+    sess: jsonb("sess").notNull(),
+    expire: timestamp("expire").notNull(),
+  },
+  (table) => [index("IDX_session_expire").on(table.expire)],
+);
+
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: varchar("email").unique(),
+  firstName: varchar("first_name"),
+  lastName: varchar("last_name"),
+  profileImageUrl: varchar("profile_image_url"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type UpsertUser = typeof users.$inferInsert;
+export type User = typeof users.$inferSelect;
+
+export const paperTrades = pgTable("paper_trades", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  symbol: varchar("symbol").notNull(),
+  direction: varchar("direction").notNull(),
+  strategy: varchar("strategy").notNull(),
+  pattern: varchar("pattern"),
+  entryPrice: real("entry_price").notNull(),
+  stopPrice: real("stop_price").notNull(),
+  targetPrice: real("target_price").notNull(),
+  currentPrice: real("current_price"),
+  exitPrice: real("exit_price"),
+  status: varchar("status").notNull().default("open"),
+  outcome: varchar("outcome"),
+  pnl: real("pnl"),
+  pnlPercent: real("pnl_percent"),
+  riskReward: real("risk_reward"),
+  actualRR: real("actual_rr"),
+  reasoning: text("reasoning"),
+  createdAt: timestamp("created_at").defaultNow(),
+  exitedAt: timestamp("exited_at"),
+  alertId: varchar("alert_id"),
+});
+
+export type PaperTrade = typeof paperTrades.$inferSelect;
+export type InsertPaperTrade = typeof paperTrades.$inferInsert;
+
+export const performanceMetrics = pgTable("performance_metrics", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  period: varchar("period").notNull(),
+  strategy: varchar("strategy"),
+  totalTrades: integer("total_trades").notNull().default(0),
+  winners: integer("winners").notNull().default(0),
+  losers: integer("losers").notNull().default(0),
+  winRate: real("win_rate"),
+  avgWin: real("avg_win"),
+  avgLoss: real("avg_loss"),
+  profitFactor: real("profit_factor"),
+  totalPnl: real("total_pnl"),
+  maxDrawdown: real("max_drawdown"),
+  sharpeRatio: real("sharpe_ratio"),
+  avgHoldingDays: real("avg_holding_days"),
+  consecutiveWins: integer("consecutive_wins"),
+  consecutiveLosses: integer("consecutive_losses"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type PerformanceMetric = typeof performanceMetrics.$inferSelect;
+export type InsertPerformanceMetric = typeof performanceMetrics.$inferInsert;
 
 export const scanResultSchema = z.object({
   id: z.string(),
@@ -263,6 +347,7 @@ export const TAB_CONFIG = [
   { id: "swing", label: "Swing", icon: "TrendingUp", isStrategy: true },
   { id: "momentum", label: "Momentum", icon: "Rocket", isStrategy: true },
   { id: "reversal", label: "Reversal", icon: "RefreshCw", isStrategy: true },
+  { id: "trackrecord", label: "Track Record", icon: "Trophy", isStrategy: false },
   { id: "watchlist", label: "Watchlist", icon: "Star", isStrategy: false },
   { id: "settings", label: "Settings", icon: "Settings", isStrategy: false },
   { id: "results", label: "Results", icon: "BarChart2", isStrategy: false },
@@ -291,7 +376,11 @@ export interface WatchlistItem {
   alertEnabled: boolean;
 }
 
-export const users = {} as any;
-export const insertUserSchema = z.object({ username: z.string(), password: z.string() });
+export const insertUserSchema = z.object({ 
+  id: z.string().optional(),
+  email: z.string().email().optional(),
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
+  profileImageUrl: z.string().optional(),
+});
 export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = { id: string; username: string; password: string };
