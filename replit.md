@@ -63,9 +63,10 @@ A professional web-based swing trading analysis platform that scans stocks in re
    - Momentum (Blue) - 120 stocks, 1-4 week holds
    - Reversal (Purple) - 135 stocks, mean reversion
 
-2. **20-Tab Navigation**:
-   - Dashboard (Home) + 4 Strategy tabs + 15 Analysis tabs
+2. **21-Tab Navigation**:
+   - Dashboard (Home) + 4 Strategy tabs + 16 Analysis tabs
    - Dashboard: Trade recommendations, market sentiment, market news
+   - Top Picks: Top 20 best BUY setups from entire US market (300+ stocks)
    - Settings, Results, Research, EOD Analysis, Price Monitor
    - Options, News, TradingView Charts, Multi-Timeframe
    - Whale Detector, Smart Alerts, Backtest, Custom Scanner, Watchlist
@@ -95,6 +96,7 @@ A professional web-based swing trading analysis platform that scans stocks in re
 
 ### API Endpoints (ALL use live Yahoo Finance data)
 - `GET /api/dashboard/recommendations` - Dashboard trade recommendations with real-time data
+- `GET /api/scan/top-picks` - Top 20 best BUY setups with technical + news scoring (live data)
 - `POST /api/scan/:strategy` - Run strategy scanner (live data)
 - `POST /api/scan/eod` - End of day analysis with next-day summary (live data)
 - `POST /api/scan/general` - General multi-strategy scan with filters (live data)
