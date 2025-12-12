@@ -1058,6 +1058,177 @@ export async function registerRoutes(
     res.json(status);
   });
 
+  // Oversold stocks with turnaround potential
+  app.get("/api/oversold-turnaround", async (req: Request, res: Response) => {
+    try {
+      const { getMultipleQuotes, calculateTechnicals, getMarketStockList } = await import("./market-data");
+      
+      // Get a broad list of stocks to scan for oversold conditions
+      const allStocks = getMarketStockList();
+      const shuffled = allStocks.sort(() => Math.random() - 0.5);
+      const stocksToScan = shuffled.slice(0, 200);
+      
+      const quotesResult = await getMultipleQuotes(stocksToScan);
+      const quotes = quotesResult.quotes;
+      
+      interface OversoldStock {
+        symbol: string;
+        price: number;
+        change: number;
+        changePercent: number;
+        volume: number;
+        rsi: number;
+        turnaroundScore: number;
+        reasoning: string;
+        signals: string[];
+        entry: number;
+        stop: number;
+        target: number;
+        riskReward: number;
+        priceCategory: "under10" | "10to50" | "50to100" | "over100";
+      }
+      
+      const oversoldStocks: OversoldStock[] = [];
+      
+      for (const [symbol, quote] of Array.from(quotes.entries())) {
+        if (!quote || quote.price <= 0) continue;
+        
+        const technicals = calculateTechnicals(quote);
+        const rsi = technicals.rsi;
+        
+        // Only include stocks with RSI < 35 (oversold territory)
+        if (rsi >= 35) continue;
+        
+        const signals: string[] = [];
+        let turnaroundScore = 0;
+        
+        // RSI scoring - lower RSI = more oversold = higher bounce potential
+        if (rsi < 20) {
+          signals.push(`Extremely oversold (RSI ${rsi.toFixed(0)})`);
+          turnaroundScore += 40;
+        } else if (rsi < 25) {
+          signals.push(`Deeply oversold (RSI ${rsi.toFixed(0)})`);
+          turnaroundScore += 30;
+        } else if (rsi < 30) {
+          signals.push(`Oversold (RSI ${rsi.toFixed(0)})`);
+          turnaroundScore += 20;
+        } else {
+          signals.push(`Near oversold (RSI ${rsi.toFixed(0)})`);
+          turnaroundScore += 10;
+        }
+        
+        // Stochastic oversold
+        if (technicals.stochastic.k < 20 && technicals.stochastic.d < 20) {
+          signals.push("Stochastic oversold with bullish cross potential");
+          turnaroundScore += 15;
+        }
+        
+        // Price near lower Bollinger Band
+        const bbLowerDistance = ((quote.price - technicals.bollingerBands.lower) / quote.price) * 100;
+        if (bbLowerDistance < 2) {
+          signals.push("Trading at lower Bollinger Band");
+          turnaroundScore += 15;
+        }
+        
+        // MACD histogram starting to turn positive
+        if (technicals.macd.histogram < 0 && technicals.macd.histogram > -0.5) {
+          signals.push("MACD histogram showing signs of reversal");
+          turnaroundScore += 10;
+        }
+        
+        // Price above 200 EMA (uptrend intact despite pullback)
+        if (quote.price > technicals.ema200) {
+          signals.push("Still above 200 EMA - uptrend intact");
+          turnaroundScore += 20;
+        }
+        
+        // Volume spike on down day (potential capitulation)
+        const avgVolume = quote.volume / 1.2; // Simplified avg
+        if (quote.changePercent < -2 && quote.volume > avgVolume * 1.5) {
+          signals.push("Volume spike on selloff - potential capitulation");
+          turnaroundScore += 15;
+        }
+        
+        // Multi-day decline (bounce more likely)
+        if (quote.changePercent < -3) {
+          signals.push(`Sharp decline of ${Math.abs(quote.changePercent).toFixed(1)}%`);
+          turnaroundScore += 10;
+        }
+        
+        // Only include if we have at least 2 bullish signals
+        if (signals.length < 2 || turnaroundScore < 30) continue;
+        
+        // Calculate ATR-based trade plan
+        const atr = technicals.atr;
+        const entry = quote.price;
+        const stop = entry - (atr * 1.5);
+        const target = entry + (atr * 3);
+        const risk = entry - stop;
+        const reward = target - entry;
+        const riskReward = risk > 0 ? reward / risk : 0;
+        
+        // Determine price category
+        let priceCategory: "under10" | "10to50" | "50to100" | "over100" = "over100";
+        if (quote.price < 10) priceCategory = "under10";
+        else if (quote.price < 50) priceCategory = "10to50";
+        else if (quote.price < 100) priceCategory = "50to100";
+        
+        // Generate reasoning
+        const reasoning = `${symbol} is oversold with RSI at ${rsi.toFixed(0)}. ${signals.slice(0, 2).join(". ")}. ATR-based target of $${target.toFixed(2)} offers ${riskReward.toFixed(1)}:1 risk/reward on a bounce.`;
+        
+        oversoldStocks.push({
+          symbol,
+          price: quote.price,
+          change: quote.change,
+          changePercent: quote.changePercent,
+          volume: quote.volume,
+          rsi,
+          turnaroundScore,
+          reasoning,
+          signals,
+          entry,
+          stop,
+          target,
+          riskReward,
+          priceCategory,
+        });
+      }
+      
+      // Sort by turnaround score and RSI (lower RSI = more oversold)
+      oversoldStocks.sort((a, b) => {
+        const scoreA = a.turnaroundScore - a.rsi * 0.5;
+        const scoreB = b.turnaroundScore - b.rsi * 0.5;
+        return scoreB - scoreA;
+      });
+      
+      // Categorize by price
+      const categories = {
+        under10: oversoldStocks.filter(s => s.priceCategory === "under10"),
+        between10and50: oversoldStocks.filter(s => s.priceCategory === "10to50"),
+        between50and100: oversoldStocks.filter(s => s.priceCategory === "50to100"),
+        over100: oversoldStocks.filter(s => s.priceCategory === "over100"),
+      };
+      
+      res.json({
+        stocks: oversoldStocks.slice(0, 20),
+        categories,
+        counts: {
+          under10: categories.under10.length,
+          between10and50: categories.between10and50.length,
+          between50and100: categories.between50and100.length,
+          over100: categories.over100.length,
+          total: oversoldStocks.length,
+        },
+        scannedCount: stocksToScan.length,
+        dataSource: quotes.size > 0 ? "yahoo" : "unavailable",
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error("Oversold scan error:", error);
+      res.status(500).json({ error: "Failed to scan for oversold stocks" });
+    }
+  });
+
   app.get("/api/after-market", async (_req: Request, res: Response) => {
     const { fetchAfterMarketMovers } = await import("./market-data");
     const data = await fetchAfterMarketMovers();

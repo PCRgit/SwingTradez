@@ -10,7 +10,7 @@ import {
   TrendingUp, TrendingDown, Target, AlertTriangle, 
   Clock, ExternalLink, Newspaper, BarChart3,
   DollarSign, Activity, RefreshCw, Zap, Moon, Sun, Sunrise, Sunset,
-  ShoppingCart, Filter
+  ShoppingCart, Filter, ArrowDownCircle
 } from "lucide-react";
 
 interface TradePlan {
@@ -140,6 +140,43 @@ interface TopStocksData {
   dataSource: string;
 }
 
+interface OversoldStock {
+  symbol: string;
+  price: number;
+  change: number;
+  changePercent: number;
+  volume: number;
+  rsi: number;
+  turnaroundScore: number;
+  reasoning: string;
+  signals: string[];
+  entry: number;
+  stop: number;
+  target: number;
+  riskReward: number;
+  priceCategory: "under10" | "10to50" | "50to100" | "over100";
+}
+
+interface OversoldData {
+  stocks: OversoldStock[];
+  categories: {
+    under10: OversoldStock[];
+    between10and50: OversoldStock[];
+    between50and100: OversoldStock[];
+    over100: OversoldStock[];
+  };
+  counts: {
+    under10: number;
+    between10and50: number;
+    between50and100: number;
+    over100: number;
+    total: number;
+  };
+  scannedCount: number;
+  dataSource: string;
+  timestamp: string;
+}
+
 export function Dashboard() {
   const [refreshInterval, setRefreshInterval] = useState(15000);
   const [lastRefresh, setLastRefresh] = useState(new Date());
@@ -162,7 +199,23 @@ export function Dashboard() {
     staleTime: 0,
   });
 
+  const { data: oversoldData, isLoading: oversoldLoading } = useQuery<OversoldData>({
+    queryKey: ["/api/oversold-turnaround"],
+    refetchInterval: 45000,
+    staleTime: 0,
+  });
+
   const [priceFilter, setPriceFilter] = useState<"all" | "under10" | "10to50" | "50to100" | "over100">("all");
+  const [oversoldPriceFilter, setOversoldPriceFilter] = useState<"all" | "under10" | "10to50" | "50to100" | "over100">("all");
+
+  const getFilteredOversoldStocks = () => {
+    if (!oversoldData) return [];
+    if (oversoldPriceFilter === "all") return oversoldData.stocks.slice(0, 12);
+    if (oversoldPriceFilter === "under10") return oversoldData.categories.under10;
+    if (oversoldPriceFilter === "10to50") return oversoldData.categories.between10and50;
+    if (oversoldPriceFilter === "50to100") return oversoldData.categories.between50and100;
+    return oversoldData.categories.over100;
+  };
 
   const getFilteredTopStocks = () => {
     if (!topStocksData) return [];
@@ -571,6 +624,140 @@ export function Dashboard() {
               </CardContent>
             </Card>
           )}
+
+          {/* Oversold Stocks with Turnaround Potential */}
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <ArrowDownCircle className="w-5 h-5 text-amber-500" />
+                  Oversold Stocks - Turnaround Potential
+                  <Badge variant="secondary" className="text-xs">
+                    {oversoldData?.counts?.total || 0} found
+                  </Badge>
+                </CardTitle>
+                <div className="flex items-center gap-1 flex-wrap">
+                  <Button
+                    variant={oversoldPriceFilter === "all" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setOversoldPriceFilter("all")}
+                    data-testid="oversold-filter-all"
+                  >
+                    All
+                  </Button>
+                  <Button
+                    variant={oversoldPriceFilter === "under10" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setOversoldPriceFilter("under10")}
+                    data-testid="oversold-filter-under10"
+                  >
+                    Under $10
+                  </Button>
+                  <Button
+                    variant={oversoldPriceFilter === "10to50" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setOversoldPriceFilter("10to50")}
+                    data-testid="oversold-filter-10to50"
+                  >
+                    $10-$50
+                  </Button>
+                  <Button
+                    variant={oversoldPriceFilter === "50to100" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setOversoldPriceFilter("50to100")}
+                    data-testid="oversold-filter-50to100"
+                  >
+                    $50-$100
+                  </Button>
+                  <Button
+                    variant={oversoldPriceFilter === "over100" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setOversoldPriceFilter("over100")}
+                    data-testid="oversold-filter-over100"
+                  >
+                    $100+
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {oversoldLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : getFilteredOversoldStocks().length > 0 ? (
+                <ScrollArea className="h-[400px]">
+                  <div className="space-y-3">
+                    {getFilteredOversoldStocks().map((stock, idx) => (
+                      <div 
+                        key={stock.symbol} 
+                        className="p-4 rounded-md border bg-muted/10 hover:bg-muted/20 transition-colors"
+                        data-testid={`oversold-stock-${stock.symbol}`}
+                      >
+                        <div className="flex items-start justify-between mb-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-lg font-bold font-mono">{stock.symbol}</span>
+                            <Badge className="bg-amber-500 text-white">
+                              RSI {stock.rsi.toFixed(0)}
+                            </Badge>
+                            <Badge variant="outline" className="text-xs border-long text-long">
+                              Bounce Target
+                            </Badge>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-mono font-bold">${stock.price.toFixed(2)}</p>
+                            <p className={cn(
+                              "text-sm font-mono",
+                              stock.changePercent >= 0 ? "text-long" : "text-short"
+                            )}>
+                              {stock.changePercent >= 0 ? "+" : ""}{stock.changePercent.toFixed(2)}%
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="text-sm text-muted-foreground mb-3">
+                          {stock.reasoning}
+                        </p>
+
+                        <div className="flex flex-wrap gap-1 mb-3">
+                          {stock.signals.slice(0, 3).map((signal, i) => (
+                            <Badge key={i} variant="secondary" className="text-xs">
+                              {signal}
+                            </Badge>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-4 gap-2 text-xs border-t pt-3">
+                          <div>
+                            <span className="text-muted-foreground block">Entry</span>
+                            <span className="font-mono font-medium">${stock.entry.toFixed(2)}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Stop</span>
+                            <span className="font-mono font-medium text-short">${stock.stop.toFixed(2)}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">Target</span>
+                            <span className="font-mono font-medium text-long">${stock.target.toFixed(2)}</span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block">R:R</span>
+                            <span className="font-mono font-medium">{stock.riskReward.toFixed(1)}:1</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              ) : (
+                <div className="text-center py-12 text-muted-foreground">
+                  <ArrowDownCircle className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                  <p className="text-lg font-medium">No oversold stocks found</p>
+                  <p className="text-sm">Market conditions are currently neutral or bullish</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader className="pb-3">
