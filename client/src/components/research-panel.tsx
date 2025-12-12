@@ -57,58 +57,118 @@ export function ResearchPanel() {
 
   const isLoading = quoteLoading || techLoading;
 
-  const generateStrategyRecommendation = (quote: Quote, technicals: TechnicalIndicators): { strategy: string; action: string; reasoning: string; whatToLookFor: string[] } => {
+  interface TradePlan {
+    strategy: string;
+    action: string;
+    reasoning: string;
+    whatToLookFor: string[];
+    entryPrice: number;
+    stopLoss: number;
+    target1: number;
+    target2: number;
+    riskReward: string;
+    positionType: "LONG" | "SHORT" | "WAIT";
+  }
+
+  const generateStrategyRecommendation = (quote: Quote, technicals: TechnicalIndicators): TradePlan => {
     const isBullish = technicals.rsi < 50 && quote.price > technicals.ema20;
     const isBearish = technicals.rsi > 50 && quote.price < technicals.ema20;
     const isStrong = technicals.adx > 25;
+    const atr = technicals.atr;
     
     let strategy = "";
     let action = "";
     let reasoning = "";
     const whatToLookFor: string[] = [];
+    let entryPrice = quote.price;
+    let stopLoss = 0;
+    let target1 = 0;
+    let target2 = 0;
+    let positionType: "LONG" | "SHORT" | "WAIT" = "WAIT";
     
     if (isStrong) {
       if (isBullish) {
         strategy = "Momentum Long";
-        action = "BUY on pullback to EMA 20";
+        positionType = "LONG";
+        // Entry at EMA20 or current price (whichever is better)
+        entryPrice = Math.min(quote.price, technicals.ema20);
+        stopLoss = entryPrice - (atr * 2);
+        target1 = entryPrice + (atr * 3);
+        target2 = entryPrice + (atr * 5);
+        action = `BUY at $${entryPrice.toFixed(2)}`;
         reasoning = `${symbol} is showing bullish momentum with RSI at ${technicals.rsi.toFixed(0)} and strong ADX of ${technicals.adx.toFixed(0)}. Price is trading above key moving averages suggesting uptrend continuation.`;
-        whatToLookFor.push("Wait for price to test 20 EMA before entry");
-        whatToLookFor.push("Look for volume spike on breakout above today's high");
-        whatToLookFor.push("Set stop below recent swing low");
+        whatToLookFor.push(`Ideal entry zone: $${(technicals.ema20 - atr * 0.5).toFixed(2)} - $${technicals.ema20.toFixed(2)} (EMA20 pullback)`);
+        whatToLookFor.push(`Aggressive entry: Current price $${quote.price.toFixed(2)} if breaking above today's high $${quote.high.toFixed(2)}`);
+        whatToLookFor.push("Confirm with volume spike (1.5x average) on breakout");
+        whatToLookFor.push(`Stop Loss: $${stopLoss.toFixed(2)} (2x ATR below entry)`);
       } else if (isBearish) {
         strategy = "Momentum Short";
-        action = "SHORT on bounce to EMA 20";
+        positionType = "SHORT";
+        // Entry at EMA20 or current price
+        entryPrice = Math.max(quote.price, technicals.ema20);
+        stopLoss = entryPrice + (atr * 2);
+        target1 = entryPrice - (atr * 3);
+        target2 = entryPrice - (atr * 5);
+        action = `SHORT at $${entryPrice.toFixed(2)}`;
         reasoning = `${symbol} is in a downtrend with RSI at ${technicals.rsi.toFixed(0)} and strong trend (ADX ${technicals.adx.toFixed(0)}). Price below moving averages confirms bearish bias.`;
-        whatToLookFor.push("Wait for price to rally to 20 EMA for short entry");
-        whatToLookFor.push("Confirm rejection with bearish candle pattern");
-        whatToLookFor.push("Set stop above recent swing high");
+        whatToLookFor.push(`Ideal short zone: $${technicals.ema20.toFixed(2)} - $${(technicals.ema20 + atr * 0.5).toFixed(2)} (EMA20 bounce)`);
+        whatToLookFor.push(`Aggressive entry: Current price $${quote.price.toFixed(2)} if breaking below today's low $${quote.low.toFixed(2)}`);
+        whatToLookFor.push("Confirm rejection with bearish engulfing or shooting star candle");
+        whatToLookFor.push(`Stop Loss: $${stopLoss.toFixed(2)} (2x ATR above entry)`);
       }
     } else {
       if (technicals.rsi < 30) {
         strategy = "Reversal Long";
-        action = "BUY near support";
+        positionType = "LONG";
+        // Entry near lower Bollinger Band
+        entryPrice = technicals.bollingerBands.lower;
+        stopLoss = entryPrice - (atr * 1.5);
+        target1 = technicals.bollingerBands.middle;
+        target2 = technicals.bollingerBands.upper;
+        action = `BUY at $${entryPrice.toFixed(2)}`;
         reasoning = `${symbol} is oversold with RSI at ${technicals.rsi.toFixed(0)}. Trading near lower Bollinger Band at $${technicals.bollingerBands.lower.toFixed(2)}. Mean reversion likely.`;
-        whatToLookFor.push("Wait for bullish divergence on RSI");
-        whatToLookFor.push("Look for hammer/engulfing candle pattern");
-        whatToLookFor.push("Entry near lower Bollinger Band");
+        whatToLookFor.push(`Suggested entry: $${entryPrice.toFixed(2)} (lower Bollinger Band)`);
+        whatToLookFor.push(`Current price $${quote.price.toFixed(2)} - ${quote.price > entryPrice ? "wait for pullback" : "in buy zone"}`);
+        whatToLookFor.push("Wait for bullish divergence on RSI or hammer/engulfing candle");
+        whatToLookFor.push(`Stop Loss: $${stopLoss.toFixed(2)} (1.5x ATR below entry)`);
       } else if (technicals.rsi > 70) {
         strategy = "Reversal Short";
-        action = "SHORT near resistance";
+        positionType = "SHORT";
+        // Entry near upper Bollinger Band
+        entryPrice = technicals.bollingerBands.upper;
+        stopLoss = entryPrice + (atr * 1.5);
+        target1 = technicals.bollingerBands.middle;
+        target2 = technicals.bollingerBands.lower;
+        action = `SHORT at $${entryPrice.toFixed(2)}`;
         reasoning = `${symbol} is overbought with RSI at ${technicals.rsi.toFixed(0)}. Trading near upper Bollinger Band at $${technicals.bollingerBands.upper.toFixed(2)}. Pullback expected.`;
-        whatToLookFor.push("Wait for bearish divergence on RSI");
-        whatToLookFor.push("Look for shooting star/engulfing pattern");
-        whatToLookFor.push("Entry near upper Bollinger Band");
+        whatToLookFor.push(`Suggested short: $${entryPrice.toFixed(2)} (upper Bollinger Band)`);
+        whatToLookFor.push(`Current price $${quote.price.toFixed(2)} - ${quote.price < entryPrice ? "wait for rally" : "in short zone"}`);
+        whatToLookFor.push("Wait for bearish divergence on RSI or shooting star/engulfing candle");
+        whatToLookFor.push(`Stop Loss: $${stopLoss.toFixed(2)} (1.5x ATR above entry)`);
       } else {
         strategy = "Swing Trade";
+        positionType = "WAIT";
+        // Suggest range breakout levels
+        const rangeHigh = technicals.bollingerBands.upper;
+        const rangeLow = technicals.bollingerBands.lower;
+        entryPrice = quote.price;
+        stopLoss = entryPrice - (atr * 1.5);
+        target1 = rangeHigh;
+        target2 = rangeHigh + atr * 2;
         action = "WAIT for setup";
         reasoning = `${symbol} is in a consolidation phase with RSI at ${technicals.rsi.toFixed(0)} and weak trend (ADX ${technicals.adx.toFixed(0)}). Wait for breakout or clear entry signal.`;
-        whatToLookFor.push("Monitor for breakout above/below range");
-        whatToLookFor.push("Wait for ADX to rise above 25");
-        whatToLookFor.push("Use tighter stops in choppy conditions");
+        whatToLookFor.push(`Long breakout: Buy above $${rangeHigh.toFixed(2)} with stop at $${(rangeHigh - atr * 1.5).toFixed(2)}`);
+        whatToLookFor.push(`Short breakdown: Sell below $${rangeLow.toFixed(2)} with stop at $${(rangeLow + atr * 1.5).toFixed(2)}`);
+        whatToLookFor.push("Wait for ADX to rise above 25 to confirm trend direction");
+        whatToLookFor.push("Use tighter stops (1.5x ATR) in choppy conditions");
       }
     }
+
+    const risk = Math.abs(entryPrice - stopLoss);
+    const reward = Math.abs(target1 - entryPrice);
+    const riskReward = risk > 0 ? `1:${(reward / risk).toFixed(1)}` : "N/A";
     
-    return { strategy, action, reasoning, whatToLookFor };
+    return { strategy, action, reasoning, whatToLookFor, entryPrice, stopLoss, target1, target2, riskReward, positionType };
   };
 
   const getRSIColor = (rsi: number) => {
@@ -210,7 +270,7 @@ export function ResearchPanel() {
               <CardHeader className="pb-2">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Target className="w-4 h-4 text-primary" />
-                  Strategy Recommendation
+                  Strategy Recommendation & Trade Plan
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -225,14 +285,50 @@ export function ResearchPanel() {
                         <Badge 
                           variant="outline" 
                           className={cn(
-                            rec.action.includes("BUY") ? "border-long text-long" :
-                            rec.action.includes("SHORT") ? "border-short text-short" :
+                            rec.positionType === "LONG" ? "border-long text-long" :
+                            rec.positionType === "SHORT" ? "border-short text-short" :
                             "border-muted-foreground"
                           )}
                         >
                           {rec.action}
                         </Badge>
+                        <Badge variant="outline" className="text-sm">
+                          R:R {rec.riskReward}
+                        </Badge>
                       </div>
+
+                      {rec.positionType !== "WAIT" && (
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                          <div className="p-3 rounded-md bg-background/50 text-center">
+                            <p className="text-xs text-muted-foreground mb-1">Entry Price</p>
+                            <p className={cn(
+                              "text-lg font-mono font-bold",
+                              rec.positionType === "LONG" ? "text-long" : "text-short"
+                            )}>
+                              ${rec.entryPrice.toFixed(2)}
+                            </p>
+                          </div>
+                          <div className="p-3 rounded-md bg-short/10 text-center">
+                            <p className="text-xs text-muted-foreground mb-1">Stop Loss</p>
+                            <p className="text-lg font-mono font-bold text-short">
+                              ${rec.stopLoss.toFixed(2)}
+                            </p>
+                          </div>
+                          <div className="p-3 rounded-md bg-long/10 text-center">
+                            <p className="text-xs text-muted-foreground mb-1">Target 1</p>
+                            <p className="text-lg font-mono font-bold text-long">
+                              ${rec.target1.toFixed(2)}
+                            </p>
+                          </div>
+                          <div className="p-3 rounded-md bg-long/10 text-center">
+                            <p className="text-xs text-muted-foreground mb-1">Target 2</p>
+                            <p className="text-lg font-mono font-bold text-long">
+                              ${rec.target2.toFixed(2)}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="p-3 rounded-md bg-background/50">
                         <p className="text-sm font-medium mb-1 flex items-center gap-2">
                           <Lightbulb className="w-4 h-4" />
