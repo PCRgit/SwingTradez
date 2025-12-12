@@ -3,7 +3,7 @@ import { TAB_CONFIG, type TabType } from "@shared/schema";
 import { 
   Home, Zap, TrendingUp, Rocket, RefreshCw, Settings, BarChart2, 
   Search, Calendar, Eye, Layers, Newspaper, LineChart, 
-  LayoutGrid, Fish, Bell, History, Sliders, Star, Trophy, Moon 
+  LayoutGrid, Fish, Bell, History, Sliders, Star, Trophy, Moon, Target 
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -29,6 +29,7 @@ const iconMap = {
   Star,
   Trophy,
   Moon,
+  Target,
 };
 
 interface TabNavigationProps {

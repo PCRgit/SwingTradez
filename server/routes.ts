@@ -1287,6 +1287,213 @@ export async function registerRoutes(
     });
   });
 
+  app.get("/api/scan/top-picks", async (_req: Request, res: Response) => {
+    const { getMarketStockList, fetchExtendedQuotes, calculateTechnicals, getMarketStatus } = await import("./market-data");
+    
+    const allStocks = getMarketStockList();
+    const marketStatus = getMarketStatus();
+    
+    const [extendedQuotes, marketNews] = await Promise.all([
+      fetchExtendedQuotes(allStocks),
+      fetchPolygonNews(undefined, 50),
+    ]);
+    
+    const newsSymbolMap = new Map<string, { sentiment: string; headlines: string[]; count: number }>();
+    for (const news of marketNews) {
+      for (const ticker of (news.symbols || [])) {
+        const existing = newsSymbolMap.get(ticker) || { sentiment: "neutral", headlines: [], count: 0 };
+        existing.count++;
+        if (news.sentiment === "positive") existing.sentiment = "positive";
+        else if (news.sentiment === "negative" && existing.sentiment !== "positive") existing.sentiment = "negative";
+        existing.headlines.push(news.title || "");
+        newsSymbolMap.set(ticker, existing);
+      }
+    }
+    
+    const allQuotes = Array.from(extendedQuotes.values()).filter(q => q.price > 0 && q.volume > 100000);
+    
+    const scoredStocks: any[] = [];
+    
+    for (const quote of allQuotes) {
+      const technicals = calculateTechnicals(quote);
+      const newsData = newsSymbolMap.get(quote.symbol);
+      
+      let score = 50;
+      let signals: string[] = [];
+      let strategy = "Swing";
+      let bullishSignals = 0;
+      let bearishSignals = 0;
+      
+      if (newsData && newsData.sentiment === "negative") {
+        continue;
+      }
+      
+      if (technicals.rsi > 75) {
+        continue;
+      }
+      
+      if (technicals.rsi < 35) {
+        score += 18;
+        signals.push("RSI oversold - reversal opportunity");
+        strategy = "Reversal";
+        bullishSignals++;
+      } else if (technicals.rsi > 65 && technicals.rsi <= 75) {
+        score -= 5;
+        signals.push("RSI elevated - caution");
+        bearishSignals++;
+      } else if (technicals.rsi > 45 && technicals.rsi < 60) {
+        score += 10;
+        signals.push("RSI in bullish zone");
+        bullishSignals++;
+      }
+      
+      if (technicals.macd.histogram > 0) {
+        score += 12;
+        signals.push("MACD bullish crossover");
+        strategy = "Momentum";
+        bullishSignals++;
+      } else {
+        bearishSignals++;
+      }
+      
+      if (quote.changePercent > 4) {
+        score += 15;
+        signals.push(`Strong breakout +${quote.changePercent.toFixed(1)}%`);
+        strategy = "Momentum";
+        bullishSignals++;
+      } else if (quote.changePercent > 2) {
+        score += 8;
+        signals.push("Solid upward momentum");
+        bullishSignals++;
+      } else if (quote.changePercent < -3) {
+        bearishSignals += 2;
+      }
+      
+      if (quote.price > technicals.ema20 && quote.price > technicals.ema50) {
+        score += 10;
+        signals.push("Above key EMAs (20/50)");
+        bullishSignals++;
+      } else if (quote.price > technicals.ema20) {
+        score += 5;
+        signals.push("Above 20 EMA");
+      }
+      
+      if (quote.volume > 1500000) {
+        score += 10;
+        signals.push("Strong volume confirmation");
+        bullishSignals++;
+      } else if (quote.volume > 500000) {
+        score += 5;
+        signals.push("Adequate volume");
+      }
+      
+      if (newsData && newsData.count > 0 && newsData.sentiment === "positive") {
+        score += 18;
+        signals.push("Positive news catalyst");
+        bullishSignals++;
+      }
+      
+      if (technicals.stochastic.k < 25 && technicals.stochastic.k > technicals.stochastic.d) {
+        score += 12;
+        signals.push("Stochastic bullish reversal");
+        strategy = "Reversal";
+        bullishSignals++;
+      }
+      
+      if (technicals.adx > 25) {
+        score += 8;
+        signals.push("Strong trend strength (ADX>25)");
+        bullishSignals++;
+      }
+      
+      const atrPercent = (technicals.atr / quote.price) * 100;
+      if (atrPercent > 1.5 && atrPercent < 6) {
+        score += 5;
+        signals.push("Ideal volatility range");
+      }
+      
+      if (bearishSignals >= bullishSignals) {
+        continue;
+      }
+      
+      if (bullishSignals < 3) {
+        continue;
+      }
+      
+      if (score >= 65) {
+        const atrMultiple = Math.max(1.5, Math.min(3, technicals.atr / quote.price * 100 * 0.8));
+        const entry = quote.price * 0.998;
+        const stopDistance = technicals.atr * 2;
+        const stop = quote.price - stopDistance;
+        const targetMultiple = score >= 80 ? 3 : score >= 70 ? 2.5 : 2;
+        const target = entry + (stopDistance * targetMultiple);
+        const rr = (target - entry) / (entry - stop);
+        
+        let reasoning = `${quote.symbol} scores ${score}/100. `;
+        reasoning += signals.slice(0, 3).join(", ") + ". ";
+        if (newsData?.headlines?.[0]) {
+          reasoning += `Recent news: "${newsData.headlines[0].slice(0, 60)}..."`;
+        }
+        
+        scoredStocks.push({
+          symbol: quote.symbol,
+          price: quote.price,
+          change: quote.change,
+          changePercent: quote.changePercent,
+          volume: quote.volume,
+          score,
+          signals,
+          strategy,
+          action: (score >= 85 && bullishSignals >= 5) ? "BUY" : score >= 75 ? "WATCH" : "CONSIDER",
+          reasoning,
+          technicals: {
+            rsi: Math.round(technicals.rsi),
+            macd: technicals.macd.histogram > 0 ? "Bullish" : "Bearish",
+            stochastic: Math.round(technicals.stochastic.k),
+            adx: Math.round(technicals.adx),
+            ema20: technicals.ema20,
+            ema50: technicals.ema50,
+            vwap: technicals.vwap,
+            atr: technicals.atr,
+          },
+          plan: {
+            entry: parseFloat(entry.toFixed(2)),
+            stop: parseFloat(stop.toFixed(2)),
+            target: parseFloat(target.toFixed(2)),
+            riskReward: parseFloat(rr.toFixed(1)),
+            timeframe: strategy === "Momentum" ? "1-5 days" : strategy === "Reversal" ? "3-7 days" : "5-14 days",
+          },
+          news: newsData ? {
+            sentiment: newsData.sentiment,
+            headlines: newsData.headlines.slice(0, 2),
+            count: newsData.count,
+          } : null,
+        });
+      }
+    }
+    
+    const topPicks = scoredStocks
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 20);
+    
+    const gainersCount = allQuotes.filter(q => q.changePercent > 0).length;
+    const losersCount = allQuotes.filter(q => q.changePercent < 0).length;
+    const marketBias = gainersCount > losersCount * 1.2 ? "bullish" : losersCount > gainersCount * 1.2 ? "bearish" : "neutral";
+    
+    res.json({
+      picks: topPicks,
+      scanStats: {
+        totalScanned: allQuotes.length,
+        qualifyingStocks: scoredStocks.length,
+        newsAnalyzed: marketNews.length,
+      },
+      marketBias,
+      marketStatus,
+      timestamp: new Date().toISOString(),
+      dataSource: "yahoo_live",
+    });
+  });
+
   app.get("/api/dashboard/recommendations", async (_req: Request, res: Response) => {
     const { fetchMarketMovers: fetchYahooMovers, getMarketStatus } = await import("./market-data");
     
