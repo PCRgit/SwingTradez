@@ -1,4 +1,4 @@
-import { Moon, Sun, Settings, Wifi, WifiOff, LogOut, User } from "lucide-react";
+import { Moon, Sun, Settings, Wifi, WifiOff, LogOut, User, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/lib/theme";
 import { useQuery } from "@tanstack/react-query";
@@ -83,7 +83,7 @@ export function Header({ isConnected, onSettingsClick }: HeaderProps) {
           <Settings className="w-4 h-4" />
         </Button>
 
-        {user && (
+        {user ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" data-testid="button-user-menu">
@@ -111,6 +111,16 @@ export function Header({ isConnected, onSettingsClick }: HeaderProps) {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => window.location.href = "/api/login"}
+            data-testid="button-signin"
+          >
+            <LogIn className="w-4 h-4 mr-1.5" />
+            <span className="hidden sm:inline">Sign In</span>
+          </Button>
         )}
       </div>
     </header>

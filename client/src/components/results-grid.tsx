@@ -1,11 +1,12 @@
 import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
-import { type ScanResult, type StrategyType } from "@shared/schema";
+import { type ScanResult, type StrategyType, type User } from "@shared/schema";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ArrowUpDown, ArrowUp, ArrowDown, Download, FileText, Target } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ArrowUpDown, ArrowUp, ArrowDown, Download, FileText, Target, LogIn } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
@@ -46,7 +47,14 @@ export function ResultsGrid({
   const [sortField, setSortField] = useState<SortField>("riskReward");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [trackedSymbols, setTrackedSymbols] = useState<Set<string>>(new Set());
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const { toast } = useToast();
+
+  const { data: user } = useQuery<User | null>({
+    queryKey: ["/api/auth/user"],
+    retry: false,
+    staleTime: Infinity,
+  });
 
   const trackTradeMutation = useMutation({
     mutationFn: async (result: ScanResult) => {
@@ -83,6 +91,10 @@ export function ResultsGrid({
 
   const handleTrackTrade = (e: React.MouseEvent, result: ScanResult) => {
     e.stopPropagation();
+    if (!user) {
+      setShowLoginPrompt(true);
+      return;
+    }
     trackTradeMutation.mutate(result);
   };
 
@@ -289,6 +301,38 @@ export function ResultsGrid({
           </Button>
         </div>
       </div>
+
+      <Dialog open={showLoginPrompt} onOpenChange={setShowLoginPrompt}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <LogIn className="w-5 h-5" />
+              Login Required
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Sign in to track paper trades and monitor your performance. It's free and takes just a few seconds.
+            </p>
+            <div className="flex gap-2">
+              <Button 
+                className="flex-1"
+                onClick={() => window.location.href = "/api/login"}
+                data-testid="button-login-prompt"
+              >
+                <LogIn className="w-4 h-4 mr-2" />
+                Sign In
+              </Button>
+              <Button 
+                variant="outline"
+                onClick={() => setShowLoginPrompt(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

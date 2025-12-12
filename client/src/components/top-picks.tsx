@@ -10,9 +10,10 @@ import { queryClient } from "@/lib/queryClient";
 import { 
   Target, TrendingUp, TrendingDown, Clock, DollarSign, 
   Activity, AlertTriangle, BarChart2, ArrowUpRight, ArrowDownRight,
-  Newspaper, Plus, X
+  Newspaper, Plus, X, LogIn
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { type User } from "@shared/schema";
 
 interface TopPick {
   symbol: string;
@@ -64,6 +65,13 @@ interface TopPicksData {
 export function TopPicks() {
   const { toast } = useToast();
   const [selectedPick, setSelectedPick] = useState<TopPick | null>(null);
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
+  
+  const { data: user } = useQuery<User | null>({
+    queryKey: ["/api/auth/user"],
+    retry: false,
+    staleTime: Infinity,
+  });
   
   const { data, isLoading, refetch, isFetching } = useQuery<TopPicksData>({
     queryKey: ["/api/scan/top-picks"],
@@ -232,6 +240,10 @@ export function TopPicks() {
                     variant="outline"
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (!user) {
+                        setShowLoginPrompt(true);
+                        return;
+                      }
                       trackMutation.mutate(pick);
                     }}
                     disabled={trackMutation.isPending}
@@ -438,6 +450,11 @@ export function TopPicks() {
                   <Button 
                     className="flex-1"
                     onClick={() => {
+                      if (!user) {
+                        setSelectedPick(null);
+                        setShowLoginPrompt(true);
+                        return;
+                      }
                       trackMutation.mutate(selectedPick);
                       setSelectedPick(null);
                     }}
@@ -457,6 +474,38 @@ export function TopPicks() {
               </div>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showLoginPrompt} onOpenChange={setShowLoginPrompt}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <LogIn className="w-5 h-5" />
+              Login Required
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Sign in to track paper trades and monitor your performance. It's free and takes just a few seconds.
+            </p>
+            <div className="flex gap-2">
+              <Button 
+                className="flex-1"
+                onClick={() => window.location.href = "/api/login"}
+                data-testid="button-login-prompt"
+              >
+                <LogIn className="w-4 h-4 mr-2" />
+                Sign In
+              </Button>
+              <Button 
+                variant="outline"
+                onClick={() => setShowLoginPrompt(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
