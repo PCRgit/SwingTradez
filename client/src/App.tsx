@@ -11,6 +11,7 @@ import { MarketStatusBar } from "@/components/market-status-bar";
 import { TabNavigation } from "@/components/tab-navigation";
 import { Dashboard } from "@/components/dashboard";
 import { StrategyScanner } from "@/components/strategy-scanner";
+import { IntradayScanner } from "@/components/intraday-scanner";
 import { SettingsPanel } from "@/components/settings-panel";
 import { ResultsPanel } from "@/components/results-panel";
 import { ResearchPanel } from "@/components/research-panel";
@@ -68,7 +69,7 @@ function TradingPlatform() {
       case "dashboard":
         return <Dashboard />;
       case "intraday":
-        return <StrategyScanner strategy="intraday" />;
+        return <IntradayScanner />;
       case "swing":
         return <StrategyScanner strategy="swing" />;
       case "momentum":
