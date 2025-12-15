@@ -29,6 +29,7 @@ import { WatchlistPanel } from "@/components/watchlist-panel";
 import { TrackRecord } from "@/components/track-record";
 import { AfterMarketAnalysis } from "@/components/after-market-analysis";
 import { TopPicks } from "@/components/top-picks";
+import { StockTwitsPanel } from "@/components/stocktwits-panel";
 import { LoginPage } from "@/components/login-page";
 
 function useAuth() {
@@ -110,6 +111,8 @@ function TradingPlatform() {
         return <AfterMarketAnalysis />;
       case "toppicks":
         return <TopPicks />;
+      case "stocktwits":
+        return <StockTwitsPanel />;
       default:
         return <Dashboard />;
     }

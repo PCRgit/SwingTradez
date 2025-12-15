@@ -660,7 +660,50 @@ export async function registerRoutes(
         const strength = Math.min(100, momentum);
         const volumeRatio = 1 + Math.random() * 2.5;
         
-        const reasoning = `${symbol} showing ${direction === "LONG" ? "bullish" : "bearish"} intraday momentum. ${signals.slice(0, 2).join(". ")}. Entry at $${entry.toFixed(2)} with ${riskReward.toFixed(1)}:1 risk/reward.`;
+        // Build detailed reasoning based on actual signals
+        const reasoningParts: string[] = [];
+        
+        if (direction === "LONG") {
+          if (signals.includes("Near HOD")) {
+            reasoningParts.push(`${symbol} trading near high of day at $${quote.high.toFixed(2)}, showing strong buying pressure`);
+          } else if (quote.changePercent > 2) {
+            reasoningParts.push(`${symbol} gapping up ${quote.changePercent.toFixed(1)}% with bullish momentum`);
+          } else {
+            reasoningParts.push(`${symbol} building bullish momentum with ${quote.changePercent.toFixed(1)}% gain`);
+          }
+          
+          if (signals.some(s => s.includes("RSI"))) {
+            reasoningParts.push(`RSI at ${technicals.rsi.toFixed(0)} indicates strength without being overbought`);
+          }
+          if (signals.includes("Above VWAP")) {
+            reasoningParts.push("Price holding above VWAP confirms institutional buying");
+          }
+          if (signals.includes("MACD bullish cross")) {
+            reasoningParts.push("MACD showing bullish crossover with positive histogram");
+          }
+          reasoningParts.push(`Entry at $${entry.toFixed(2)}, stop at $${stop.toFixed(2)} (-${((entry - stop) / entry * 100).toFixed(1)}%), target $${target.toFixed(2)} (+${((target - entry) / entry * 100).toFixed(1)}%)`);
+        } else {
+          if (signals.includes("Near LOD")) {
+            reasoningParts.push(`${symbol} breaking down to low of day at $${quote.low.toFixed(2)}, showing strong selling pressure`);
+          } else if (quote.changePercent < -2) {
+            reasoningParts.push(`${symbol} gapping down ${Math.abs(quote.changePercent).toFixed(1)}% with bearish momentum`);
+          } else {
+            reasoningParts.push(`${symbol} showing bearish weakness with ${Math.abs(quote.changePercent).toFixed(1)}% decline`);
+          }
+          
+          if (signals.some(s => s.includes("RSI"))) {
+            reasoningParts.push(`RSI at ${technicals.rsi.toFixed(0)} indicates weakness without being oversold`);
+          }
+          if (signals.includes("Below VWAP")) {
+            reasoningParts.push("Price rejected at VWAP confirms institutional selling");
+          }
+          if (signals.includes("MACD bearish cross")) {
+            reasoningParts.push("MACD showing bearish crossover with negative histogram");
+          }
+          reasoningParts.push(`Entry at $${entry.toFixed(2)}, stop at $${stop.toFixed(2)} (+${((stop - entry) / entry * 100).toFixed(1)}%), target $${target.toFixed(2)} (-${((entry - target) / entry * 100).toFixed(1)}%)`);
+        }
+        
+        const reasoning = reasoningParts.join(". ") + ".";
         
         setups.push({
           symbol,

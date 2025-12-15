@@ -1,7 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
-import { type ScanResult } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,8 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import { 
-  Play, Clock, Target, TrendingUp, TrendingDown, Zap, 
-  Filter, Database, RefreshCw, Activity, DollarSign
+  Clock, TrendingUp, TrendingDown, Zap, 
+  Filter, RefreshCw, Activity
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -49,6 +48,80 @@ interface IntradayData {
   dataSource: string;
 }
 
+function SetupCard({ setup, onClick }: { setup: IntradaySetup; onClick: () => void }) {
+  return (
+    <Card 
+      className="cursor-pointer transition-all hover:shadow-md"
+      onClick={onClick}
+      data-testid={`card-setup-${setup.symbol}`}
+    >
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xl font-bold font-mono">{setup.symbol}</span>
+            <Badge className={setup.direction === "LONG" ? "bg-long text-white" : "bg-short text-white"}>
+              {setup.direction}
+            </Badge>
+            <Badge variant="outline" className="text-xs">
+              {setup.strength}%
+            </Badge>
+          </div>
+          <div className="text-right">
+            <p className="font-mono font-bold text-lg">${setup.price.toFixed(2)}</p>
+            <p className={cn(
+              "text-sm font-mono",
+              setup.changePercent >= 0 ? "text-long" : "text-short"
+            )}>
+              {setup.changePercent >= 0 ? "+" : ""}{setup.changePercent.toFixed(2)}%
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 mb-3 flex-wrap">
+          <Badge variant="secondary" className="text-xs">
+            {setup.pattern}
+          </Badge>
+          <Badge variant="outline" className="text-xs">
+            Vol: {setup.volumeRatio.toFixed(1)}x
+          </Badge>
+          <Badge variant="outline" className="text-xs">
+            R:R {setup.riskReward.toFixed(1)}:1
+          </Badge>
+        </div>
+
+        <p className="text-sm text-muted-foreground mb-3">
+          {setup.reasoning}
+        </p>
+
+        <div className="grid grid-cols-3 gap-2 text-xs border-t pt-3">
+          <div>
+            <span className="text-muted-foreground block">Entry</span>
+            <span className="font-mono font-medium">${setup.entry.toFixed(2)}</span>
+          </div>
+          <div>
+            <span className="text-muted-foreground block">Stop</span>
+            <span className="font-mono font-medium text-short">${setup.stop.toFixed(2)}</span>
+          </div>
+          <div>
+            <span className="text-muted-foreground block">Target</span>
+            <span className="font-mono font-medium text-long">${setup.target.toFixed(2)}</span>
+          </div>
+        </div>
+
+        {setup.signals && setup.signals.length > 0 && (
+          <div className="flex flex-wrap gap-1 mt-3 pt-3 border-t">
+            {setup.signals.slice(0, 4).map((signal, i) => (
+              <Badge key={i} variant="secondary" className="text-xs">
+                {signal}
+              </Badge>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function IntradayScanner() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [refreshInterval, setRefreshInterval] = useState(10000);
@@ -58,7 +131,7 @@ export function IntradayScanner() {
   const [selectedSetup, setSelectedSetup] = useState<IntradaySetup | null>(null);
   const { toast } = useToast();
 
-  const { data, isLoading, refetch, isFetching, dataUpdatedAt } = useQuery<IntradayData>({
+  const { data, isLoading, refetch, isFetching } = useQuery<IntradayData>({
     queryKey: ["/api/intraday-momentum", minPrice, maxPrice],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -86,6 +159,9 @@ export function IntradayScanner() {
     
     return filtered;
   }, [data?.setups, priceFilter]);
+
+  const longSetups = getFilteredSetups().filter(s => s.direction === "LONG");
+  const shortSetups = getFilteredSetups().filter(s => s.direction === "SHORT");
 
   const formatTime = (timestamp: string) => {
     return new Date(timestamp).toLocaleTimeString();
@@ -233,82 +309,58 @@ export function IntradayScanner() {
           </div>
         ) : getFilteredSetups().length > 0 ? (
           <ScrollArea className="h-[calc(100vh-280px)]">
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {getFilteredSetups().map((setup) => (
-                <Card 
-                  key={setup.symbol} 
-                  className={cn(
-                    "cursor-pointer transition-all hover:shadow-md",
-                    setup.direction === "LONG" ? "border-l-4 border-l-long" : "border-l-4 border-l-short"
-                  )}
-                  onClick={() => setSelectedSetup(setup)}
-                  data-testid={`card-setup-${setup.symbol}`}
-                >
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl font-bold font-mono">{setup.symbol}</span>
-                        <Badge className={setup.direction === "LONG" ? "bg-long text-white" : "bg-short text-white"}>
-                          {setup.direction}
-                        </Badge>
-                        <Badge variant="outline" className="text-xs">
-                          {setup.strength}%
-                        </Badge>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-mono font-bold text-lg">${setup.price.toFixed(2)}</p>
-                        <p className={cn(
-                          "text-sm font-mono",
-                          setup.changePercent >= 0 ? "text-long" : "text-short"
-                        )}>
-                          {setup.changePercent >= 0 ? "+" : ""}{setup.changePercent.toFixed(2)}%
-                        </p>
-                      </div>
-                    </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div>
+                <div className="flex items-center gap-2 mb-4">
+                  <TrendingUp className="w-5 h-5 text-long" />
+                  <h3 className="text-lg font-semibold">LONG / Bullish Setups</h3>
+                  <Badge className="bg-long text-white">{longSetups.length}</Badge>
+                </div>
+                {longSetups.length > 0 ? (
+                  <div className="space-y-4">
+                    {longSetups.map((setup) => (
+                      <SetupCard 
+                        key={setup.symbol} 
+                        setup={setup} 
+                        onClick={() => setSelectedSetup(setup)} 
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <Card className="border-dashed">
+                    <CardContent className="p-6 text-center text-muted-foreground">
+                      <TrendingUp className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                      <p>No bullish setups found</p>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
 
-                    <div className="flex items-center gap-2 mb-3 flex-wrap">
-                      <Badge variant="secondary" className="text-xs">
-                        {setup.pattern}
-                      </Badge>
-                      <Badge variant="outline" className="text-xs">
-                        Vol: {setup.volumeRatio.toFixed(1)}x
-                      </Badge>
-                      <Badge variant="outline" className="text-xs">
-                        R:R {setup.riskReward.toFixed(1)}:1
-                      </Badge>
-                    </div>
-
-                    <p className="text-sm text-muted-foreground mb-3 line-clamp-2">
-                      {setup.reasoning}
-                    </p>
-
-                    <div className="grid grid-cols-3 gap-2 text-xs border-t pt-3">
-                      <div>
-                        <span className="text-muted-foreground block">Entry</span>
-                        <span className="font-mono font-medium">${setup.entry.toFixed(2)}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground block">Stop</span>
-                        <span className="font-mono font-medium text-short">${setup.stop.toFixed(2)}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground block">Target</span>
-                        <span className="font-mono font-medium text-long">${setup.target.toFixed(2)}</span>
-                      </div>
-                    </div>
-
-                    {setup.signals && setup.signals.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-3 pt-3 border-t">
-                        {setup.signals.slice(0, 3).map((signal, i) => (
-                          <Badge key={i} variant="secondary" className="text-xs">
-                            {signal}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
+              <div>
+                <div className="flex items-center gap-2 mb-4">
+                  <TrendingDown className="w-5 h-5 text-short" />
+                  <h3 className="text-lg font-semibold">SHORT / Bearish Setups</h3>
+                  <Badge className="bg-short text-white">{shortSetups.length}</Badge>
+                </div>
+                {shortSetups.length > 0 ? (
+                  <div className="space-y-4">
+                    {shortSetups.map((setup) => (
+                      <SetupCard 
+                        key={setup.symbol} 
+                        setup={setup} 
+                        onClick={() => setSelectedSetup(setup)} 
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <Card className="border-dashed">
+                    <CardContent className="p-6 text-center text-muted-foreground">
+                      <TrendingDown className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                      <p>No bearish setups found</p>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
             </div>
           </ScrollArea>
         ) : (
@@ -326,7 +378,7 @@ export function IntradayScanner() {
           onClick={() => setSelectedSetup(null)}
         >
           <Card 
-            className="w-full max-w-lg"
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <CardHeader className="pb-3">
@@ -334,6 +386,9 @@ export function IntradayScanner() {
                 <span className="text-2xl font-mono">{selectedSetup.symbol}</span>
                 <Badge className={selectedSetup.direction === "LONG" ? "bg-long text-white" : "bg-short text-white"}>
                   {selectedSetup.direction}
+                </Badge>
+                <Badge variant="secondary">
+                  {selectedSetup.pattern}
                 </Badge>
               </CardTitle>
             </CardHeader>
@@ -349,16 +404,17 @@ export function IntradayScanner() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <Badge variant="secondary" className="text-sm mb-1">
-                    {selectedSetup.pattern}
+                  <p className="text-sm text-muted-foreground mb-1">Momentum Strength</p>
+                  <Badge variant="outline" className="text-lg">
+                    {selectedSetup.strength}%
                   </Badge>
-                  <p className="text-sm text-muted-foreground">
-                    Volume: {selectedSetup.volumeRatio.toFixed(1)}x avg
-                  </p>
                 </div>
               </div>
 
-              <p className="text-muted-foreground">{selectedSetup.reasoning}</p>
+              <div className="p-4 rounded-md bg-muted/30">
+                <h4 className="font-medium mb-2">Trade Reasoning</h4>
+                <p className="text-muted-foreground leading-relaxed">{selectedSetup.reasoning}</p>
+              </div>
 
               <div className="grid grid-cols-4 gap-3">
                 <div className="p-3 rounded-md bg-muted/50 text-center">
@@ -366,7 +422,7 @@ export function IntradayScanner() {
                   <p className="font-mono font-bold">${selectedSetup.entry.toFixed(2)}</p>
                 </div>
                 <div className="p-3 rounded-md bg-short/10 text-center">
-                  <p className="text-xs text-muted-foreground mb-1">Stop</p>
+                  <p className="text-xs text-muted-foreground mb-1">Stop Loss</p>
                   <p className="font-mono font-bold text-short">${selectedSetup.stop.toFixed(2)}</p>
                 </div>
                 <div className="p-3 rounded-md bg-long/10 text-center">
@@ -374,14 +430,25 @@ export function IntradayScanner() {
                   <p className="font-mono font-bold text-long">${selectedSetup.target.toFixed(2)}</p>
                 </div>
                 <div className="p-3 rounded-md bg-muted/50 text-center">
-                  <p className="text-xs text-muted-foreground mb-1">R:R</p>
+                  <p className="text-xs text-muted-foreground mb-1">Risk:Reward</p>
                   <p className="font-mono font-bold">{selectedSetup.riskReward.toFixed(1)}:1</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-md bg-muted/30">
+                  <p className="text-xs text-muted-foreground mb-1">Volume Ratio</p>
+                  <p className="font-mono font-bold">{selectedSetup.volumeRatio.toFixed(1)}x average</p>
+                </div>
+                <div className="p-3 rounded-md bg-muted/30">
+                  <p className="text-xs text-muted-foreground mb-1">ATR</p>
+                  <p className="font-mono font-bold">${selectedSetup.atr.toFixed(2)}</p>
                 </div>
               </div>
 
               {selectedSetup.signals && selectedSetup.signals.length > 0 && (
                 <div>
-                  <p className="text-sm font-medium mb-2">Signals</p>
+                  <p className="text-sm font-medium mb-2">Technical Signals</p>
                   <div className="flex flex-wrap gap-1">
                     {selectedSetup.signals.map((signal, i) => (
                       <Badge key={i} variant="secondary" className="text-xs">
@@ -396,6 +463,7 @@ export function IntradayScanner() {
                 className="w-full" 
                 variant="outline"
                 onClick={() => setSelectedSetup(null)}
+                data-testid="button-close-modal"
               >
                 Close
               </Button>

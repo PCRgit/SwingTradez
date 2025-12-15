@@ -15,7 +15,7 @@ import {
 export type StrategyType = "intraday" | "swing" | "momentum" | "reversal";
 export type Direction = "LONG" | "SHORT";
 export type Strength = "STRONG" | "MODERATE" | "WEAK";
-export type TabType = "dashboard" | StrategyType | "watchlist" | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom" | "trackrecord" | "aftermarket" | "toppicks";
+export type TabType = "dashboard" | StrategyType | "watchlist" | "settings" | "results" | "research" | "eod" | "monitor" | "options" | "news" | "tradingview" | "mtf" | "whale" | "alerts" | "backtest" | "custom" | "trackrecord" | "aftermarket" | "toppicks" | "stocktwits";
 
 export const sessions = pgTable(
   "sessions",
@@ -364,6 +364,7 @@ export const TAB_CONFIG = [
   { id: "alerts", label: "Smart Alerts", icon: "Bell", isStrategy: false },
   { id: "backtest", label: "Backtest", icon: "History", isStrategy: false },
   { id: "custom", label: "Custom Scanner", icon: "Sliders", isStrategy: false },
+  { id: "stocktwits", label: "StockTwits", icon: "MessageCircle", isStrategy: false },
 ] as const;
 
 export interface WatchlistItem {
