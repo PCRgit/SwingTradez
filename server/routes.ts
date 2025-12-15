@@ -2430,5 +2430,36 @@ export async function registerRoutes(
     }
   });
 
+  // StockTwits proxy endpoints to avoid CORS
+  app.get("/api/stocktwits/user/:username", async (req: Request, res: Response) => {
+    try {
+      const { username } = req.params;
+      const response = await fetch(`https://api.stocktwits.com/api/2/streams/user/${username}.json`);
+      if (!response.ok) {
+        return res.status(response.status).json({ error: "Failed to fetch StockTwits stream" });
+      }
+      const data = await response.json();
+      res.json(data);
+    } catch (error) {
+      console.error("Error fetching StockTwits user stream:", error);
+      res.status(500).json({ error: "Failed to fetch StockTwits data" });
+    }
+  });
+
+  app.get("/api/stocktwits/symbol/:symbol", async (req: Request, res: Response) => {
+    try {
+      const { symbol } = req.params;
+      const response = await fetch(`https://api.stocktwits.com/api/2/streams/symbol/${symbol.toUpperCase()}.json`);
+      if (!response.ok) {
+        return res.status(response.status).json({ error: "Failed to fetch StockTwits stream" });
+      }
+      const data = await response.json();
+      res.json(data);
+    } catch (error) {
+      console.error("Error fetching StockTwits symbol stream:", error);
+      res.status(500).json({ error: "Failed to fetch StockTwits data" });
+    }
+  });
+
   return httpServer;
 }

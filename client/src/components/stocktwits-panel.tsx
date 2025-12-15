@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, RefreshCw, MessageCircle, TrendingUp, TrendingDown, ExternalLink, User } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Loader2, RefreshCw, MessageCircle, TrendingUp, TrendingDown, ExternalLink, User, Search, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
 interface StockTwitsMessage {
@@ -48,10 +49,18 @@ const TRADERS = [
   { username: "invinc1ble", description: "Technical analysis focus" },
 ];
 
-async function fetchStockTwitsStream(username: string): Promise<StockTwitsResponse> {
-  const response = await fetch(`https://api.stocktwits.com/api/2/streams/user/${username}.json`);
+async function fetchStockTwitsUserStream(username: string): Promise<StockTwitsResponse> {
+  const response = await fetch(`/api/stocktwits/user/${username}`);
   if (!response.ok) {
     throw new Error(`Failed to fetch ${username} stream`);
+  }
+  return response.json();
+}
+
+async function fetchStockTwitsSymbolStream(symbol: string): Promise<StockTwitsResponse> {
+  const response = await fetch(`/api/stocktwits/symbol/${symbol}`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch ${symbol} stream`);
   }
   return response.json();
 }
@@ -118,7 +127,7 @@ function MessageCard({ message }: { message: StockTwitsMessage }) {
 function TraderFeed({ username, description }: { username: string; description: string }) {
   const { data, isLoading, error, refetch, isFetching } = useQuery<StockTwitsResponse>({
     queryKey: ["stocktwits", username],
-    queryFn: () => fetchStockTwitsStream(username),
+    queryFn: () => fetchStockTwitsUserStream(username),
     staleTime: 60000,
     refetchInterval: 120000,
   });
@@ -188,8 +197,111 @@ function TraderFeed({ username, description }: { username: string; description: 
   );
 }
 
+function SymbolFeed({ symbol, onClear }: { symbol: string; onClear: () => void }) {
+  const { data, isLoading, error, refetch, isFetching } = useQuery<StockTwitsResponse>({
+    queryKey: ["stocktwits", "symbol", symbol],
+    queryFn: () => fetchStockTwitsSymbolStream(symbol),
+    staleTime: 60000,
+    refetchInterval: 120000,
+    enabled: !!symbol,
+  });
+
+  return (
+    <Card className="h-full flex flex-col" data-testid={`card-symbol-${symbol}`}>
+      <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
+        <div>
+          <CardTitle className="text-base flex items-center gap-2">
+            <TrendingUp className="w-4 h-4" />
+            ${symbol.toUpperCase()}
+          </CardTitle>
+          <p className="text-xs text-muted-foreground mt-0.5">Stock symbol stream</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            data-testid={`button-refresh-symbol-${symbol}`}
+          >
+            <RefreshCw className={`w-4 h-4 ${isFetching ? "animate-spin" : ""}`} />
+          </Button>
+          <a 
+            href={`https://stocktwits.com/symbol/${symbol.toUpperCase()}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Button size="icon" variant="ghost" data-testid={`link-stocktwits-symbol-${symbol}`}>
+              <ExternalLink className="w-4 h-4" />
+            </Button>
+          </a>
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={onClear}
+            data-testid={`button-clear-symbol-${symbol}`}
+          >
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="flex-1 overflow-auto">
+        {isLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : error ? (
+          <div className="text-center py-8 text-muted-foreground">
+            <p className="text-sm">Failed to load feed for ${symbol}</p>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="mt-2"
+              onClick={() => refetch()}
+              data-testid={`button-retry-symbol-${symbol}`}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : data?.messages && data.messages.length > 0 ? (
+          <div className="space-y-0">
+            {data.messages.slice(0, 20).map((message) => (
+              <MessageCard key={message.id} message={message} />
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-8 text-muted-foreground text-sm">
+            No messages found for ${symbol}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function StockTwitsPanel() {
   const [selectedTrader, setSelectedTrader] = useState<string | null>(null);
+  const [searchSymbol, setSearchSymbol] = useState("");
+  const [activeSymbol, setActiveSymbol] = useState<string | null>(null);
+
+  const handleSearch = () => {
+    const symbol = searchSymbol.trim().toUpperCase();
+    if (symbol) {
+      setActiveSymbol(symbol);
+      setSelectedTrader(null);
+    }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      handleSearch();
+    }
+  };
+
+  const clearSymbol = () => {
+    setActiveSymbol(null);
+    setSearchSymbol("");
+  };
 
   return (
     <div className="p-4 space-y-4" data-testid="stocktwits-panel">
@@ -200,14 +312,34 @@ export function StockTwitsPanel() {
             StockTwits Feeds
           </h2>
           <p className="text-sm text-muted-foreground">
-            Live streams from top traders on StockTwits
+            Live streams from top traders and stock symbols
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1">
+            <Input
+              type="text"
+              placeholder="Search symbol..."
+              value={searchSymbol}
+              onChange={(e) => setSearchSymbol(e.target.value)}
+              onKeyDown={handleKeyDown}
+              className="w-32 font-mono uppercase"
+              data-testid="input-symbol-search"
+            />
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={handleSearch}
+              disabled={!searchSymbol.trim()}
+              data-testid="button-search-symbol"
+            >
+              <Search className="w-4 h-4" />
+            </Button>
+          </div>
           <Button
-            variant={selectedTrader === null ? "default" : "outline"}
+            variant={!selectedTrader && !activeSymbol ? "default" : "outline"}
             size="sm"
-            onClick={() => setSelectedTrader(null)}
+            onClick={() => { setSelectedTrader(null); clearSymbol(); }}
             data-testid="button-view-all"
           >
             View All
@@ -217,7 +349,7 @@ export function StockTwitsPanel() {
               key={trader.username}
               variant={selectedTrader === trader.username ? "default" : "outline"}
               size="sm"
-              onClick={() => setSelectedTrader(trader.username)}
+              onClick={() => { setSelectedTrader(trader.username); setActiveSymbol(null); }}
               data-testid={`button-trader-${trader.username}`}
             >
               @{trader.username}
@@ -226,7 +358,11 @@ export function StockTwitsPanel() {
         </div>
       </div>
 
-      {selectedTrader ? (
+      {activeSymbol ? (
+        <div className="max-w-3xl mx-auto">
+          <SymbolFeed symbol={activeSymbol} onClear={clearSymbol} />
+        </div>
+      ) : selectedTrader ? (
         <div className="max-w-3xl mx-auto">
           <TraderFeed 
             username={selectedTrader} 
